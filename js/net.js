@@ -1,12 +1,12 @@
 // Two browsers talk to each other directly. PeerJS's free public service only introduces them.
-const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-1-';
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-4-';
 const cleanName=(n,d)=>String(n||'').replace(/[^\p{L}\p{N} ._'-]/gu,'').trim().slice(0,14)||d;
 class Net{
   constructor(on){this.on=on;this.reset()}
   reset(){this.peer=this.c=this.fast=null;this.isHost=false;this.code='';this.ok=false;this.ping=0;clearInterval(this.hb)}
   get live(){return this.ok}
   open(id){return new Promise((y,x)=>{const p=new Peer(id,{debug:0}),t=setTimeout(()=>{p.destroy();x(new Error('Could not reach the matching service. Check your internet and try again.'))},12000);p.once('open',()=>{clearTimeout(t);y(p)});p.once('error',e=>{clearTimeout(t);p.destroy();x(e)})})}
-  say(e){const t=e&&e.type;return t==='peer-unavailable'?new Error('No match with that code. Check it with your friend.'):t?new Error('Could not reach the matching service. Check your internet and try again.'):e}
+  say(e){const t=e&&e.type;return t==='peer-unavailable'?new Error('No match with that code. Check it, and both refresh the page.'):t?new Error('Could not reach the matching service. Check your internet and try again.'):e}
   async host(name){this.leave();const me=this.tok={};this.name=name;let p,code;for(let i=0;!p;i++){code=Array.from(crypto.getRandomValues(new Uint8Array(5)),v=>ABC[v%24]).join('');try{p=await this.open(PRE+code)}catch(e){if(e.type!=='unavailable-id'||i>4)throw this.say(e)}}
     if(this.tok!==me){p.destroy();return null}this.peer=p;this.code=code;this.isHost=true;p.on('error',()=>{});p.on('disconnected',()=>setTimeout(()=>{if(this.peer===p&&!p.destroyed)p.reconnect()},1500));
     p.on('connection',c=>{c.on('open',()=>{if(this.c&&this.c!==c){c.send({k:'full'});setTimeout(()=>c.close(),500);return}this.c=c;this.wire(c)})});return code}
