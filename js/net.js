@@ -1,5 +1,5 @@
 // Two browsers talk to each other directly. PeerJS's free public service only introduces them.
-const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-6-';
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-7-';
 const cleanName=(n,d)=>String(n||'').replace(/[^\p{L}\p{N} ._'-]/gu,'').trim().slice(0,14)||d;
 class Net{
   constructor(on){this.on=on;this.reset()}
@@ -13,7 +13,7 @@ class Net{
   async join(code,name){this.leave();const me=this.tok={};this.name=name;let p;try{p=await this.open(undefined)}catch(e){throw this.say(e)}if(this.tok!==me){p.destroy();return}this.peer=p;this.code=code;
     try{await new Promise((y,x)=>{const t=setTimeout(()=>x(new Error('Found the match but could not connect. A strict office or mobile network can block this. Try another Wi-Fi.')),20000),fin=(f,v)=>{clearTimeout(t);f(v)};p.on('error',e=>fin(x,this.say(e)));const c=p.connect(PRE+code,{serialization:'json',reliable:true});c.on('open',()=>{this.c=c;this.wire(c);this.tx({k:'hi',n:name})});this.yes=()=>fin(y);this.no=m=>fin(x,new Error(m));c.on('close',()=>fin(x,new Error('The match closed.')))})}
     catch(e){this.leave();throw e}}
-  wire(c){c.seen=performance.now();
+  wire(c){c.seen=performance.now();this.away=false;let beat=c.seen;
     // movement goes on its own channel that never waits for a lost packet
     try{const f=this.fast=c.peerConnection.createDataChannel('move',{negotiated:true,id:900,ordered:false,maxRetransmits:0});f.onmessage=e=>{c.seen=performance.now();try{this.on.state(JSON.parse(e.data))}catch(x){}}}catch(e){this.fast=null}
     c.on('data',m=>{c.seen=performance.now();if(!m||typeof m!=='object')return;
@@ -23,7 +23,8 @@ class Net{
       else if(m.k==='pi')this.tx({k:'po',t:m.t});else if(m.k==='po'){const r=performance.now()-m.t;this.ping=this.ping?this.ping*.7+r*.3:r}
       else if(m.k==='s')this.on.state(m.d);else if(this.ok)this.on.msg(m)});
     const lost=()=>{if(this.c!==c)return;const was=this.ok;this.leave();if(was)this.on.end('Your friend left the match.')};c.on('close',lost);c.on('error',lost);
-    this.hb=setInterval(()=>{this.tx({k:'pi',t:performance.now()});if(performance.now()-c.seen>12000)lost()},1000)}
+    // a friend who has switched apps gets two minutes; if it was this device that slept, start counting again
+    this.hb=setInterval(()=>{const n=performance.now();if(n-beat>4000)c.seen=n;beat=n;this.tx({k:'pi',t:n});if(n-c.seen>(this.away?120000:12000))lost()},1000)}
   tx(m){try{if(this.c&&this.c.open)this.c.send(m)}catch(e){}}
   state(d){const f=this.fast;if(f&&f.readyState==='open'){if(f.bufferedAmount<4000)f.send(JSON.stringify(d))}else this.tx({k:'s',d})}
   leave(){this.tok=null;const p=this.peer;this.reset();if(p)p.destroy()}

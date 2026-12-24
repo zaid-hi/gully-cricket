@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Gully Cricket</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9ee4a' stroke='%23241a45' stroke-width='3'/%3E%3Cpath d='M3 13h26v6H3z' fill='%23e23a2e'/%3E%3C/svg%3E">
 <meta name="description" content="1v1 street cricket in the browser. Bowl with a flick, bat with a swing, and mind the windows.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="style.css?v=8"></head>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="style.css?v=9"></head>
 <body data-s="menu"><canvas id="c"></canvas>
 <main id="menu"><h1><span>Gully</span> Cricket</h1>
 <div class="cols"><section><h2>Play a friend</h2><label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player">
@@ -18,5 +18,5 @@
 <div id="chase" hidden><p></p><div><i></i></div></div><div id="trial" hidden><button class="big">Trial ball! Not out</button><p>Once a match. Press T or tap.</p></div>
 <button id="cog" aria-label="Pause and sound">Pause</button>
 <section id="set" class="card" role="dialog" aria-modal="true" aria-labelledby="sh" hidden><h2 id="sh">Paused</h2><label for="v1">Volume</label><input id="v1" type="range" min="0" max="1" step=".05"><label for="v2">Street sounds</label><input id="v2" type="range" min="0" max="1" step=".05"><button id="res" class="big">Back to the game</button><button id="quit" class="plain">Leave match</button></section>
-<section id="over" class="card" hidden><h2 id="oh"></h2><p id="ot"></p><button id="again" class="big">Play again</button><button id="om" class="plain">Main menu</button></section>
-<script src="vendor/three.js"></script><script src="vendor/peerjs.js"></script><script src="js/sim.js?v=8"></script><script src="js/world.js?v=8"></script><script src="js/people.js?v=8"></script><script src="js/gfx.js?v=8"></script><script src="js/audio.js?v=8"></script><script src="js/life.js?v=8"></script><script src="js/net.js?v=8"></script><script src="js/main.js?v=8"></script></body></html>
+<div id="hold" role="status" hidden><b></b><span></span></div><section id="over" class="card low" hidden><h2 id="oh"></h2><p id="ot"></p><button id="again" class="big">Play again</button><button id="om" class="plain">Main menu</button></section>
+<script src="vendor/three.js"></script><script src="vendor/peerjs.js"></script><script src="js/sim.js?v=9"></script><script src="js/world.js?v=9"></script><script src="js/people.js?v=9"></script><script src="js/gfx.js?v=9"></script><script src="js/audio.js?v=9"></script><script src="js/life.js?v=9"></script><script src="js/net.js?v=9"></script><script src="js/win.js?v=9"></script><script src="js/main.js?v=9"></script></body></html>

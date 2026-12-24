@@ -35,6 +35,8 @@ class Sound{
   coinLand(){if(!this.ok)return;const t=this.x.currentTime,o=this.out(0,.6);let d=0;for(let i=0;i<9;i++){this.tone(o,t+d,1980+i*18,.09*(1-i/10),.09);this.tone(o,t+d,3300,.035*(1-i/10),.06);d+=.12*Math.pow(.78,i)}}
   click(){if(!this.ok)return;const t=this.x.currentTime,o=this.out(0,.1);this.tone(o,t,520,.12,.05,400);this.hiss(o,t,'lowpass',1800,.7,.06,.01)}
   // street drums, for boundaries and wickets
+  // a far-off firework, kept soft
+  cracker(pan=0){if(!this.ok)return;const t=this.x.currentTime+.05,o=this.out(pan,1);this.hiss(o,t,'lowpass',420,.6,.3,.16);for(let i=0;i<5;i++)this.hiss(o,t+.12+Math.random()*.4,'bandpass',1900+Math.random()*900,1.3,.05,.02)}
   drums(big){if(!this.ok)return;const t=this.x.currentTime+.16,o=this.out(0,.5);o.gain.value=.5;const lo=(d,g)=>{this.tone(o,t+d,128,.6*g,.2,66);this.hiss(o,t+d,'lowpass',500,.7,.2*g,.03)},hi=(d,g)=>{this.tone(o,t+d,430,.2*g,.055,330);this.hiss(o,t+d,'bandpass',1500,1.2,.32*g,.035)};
     const b=.105;[[0,1,0],[1,0,.6],[2,0,.8],[3,1,0],[4,0,.9],[5,0,.5],[6,1,1]].concat(big?[[7,0,.6],[8,1,0],[9,0,.7],[10,0,.9],[11,1,0],[11.5,0,.7],[12,1,1]]:[]).forEach(([k,l,h])=>{if(l)lo(k*b,l);if(h)hi(k*b,h)});this.claps(big?1.7:1)}
   claps(d){if(!this.ok)return;const t=this.x.currentTime+.1,o=this.out(.1,.5);o.gain.value=.5;for(let i=0;i<d*26;i++){const a=Math.random();this.hiss(o,t+a*d,'bandpass',1000+Math.random()*900,1.8,.13*(1-a*.7)*(.5+Math.random()*.5),.02)}}
