@@ -1,5 +1,5 @@
 // Two browsers talk to each other directly. PeerJS's free public service only introduces them.
-const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-4-';
+const ABC='ABCDEFGHJKLMNPQRSTUVWXYZ',PRE='gully-cricket-6-';
 const cleanName=(n,d)=>String(n||'').replace(/[^\p{L}\p{N} ._'-]/gu,'').trim().slice(0,14)||d;
 class Net{
   constructor(on){this.on=on;this.reset()}

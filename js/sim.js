@@ -1,6 +1,6 @@
 // Ball physics and gully rules. No drawing in here, so both browsers get the same answer from the same ball.
 // x: right of the batter (off side), y: up, z: towards the camera. Batter's stumps at z 0, bowler's end at z -17.
-const R=.036,G=9.81,DT=1/240,BATZ=-1.05,TC=.12,HALF=5.2,ROOF=7.6,ENDZ=-58,BACKZ=5.60,ENDH=4.8,TWIN=.115;
+const R=.036,G=9.81,DT=1/240,BATZ=-1.05,TC=.155,HOLDZ=-1.95,BLADEW=.099,BLADEL=.29,BATMID=.58,HALF=5.2,ROOF=7.6,ENDZ=-58,BACKZ=5.60,ENDH=4.8,TWIN=.115;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,k)=>a+(b-a)*k,rad=Math.PI/180;
 const rngOf=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 // spots on the road a bowler can aim for
@@ -51,7 +51,7 @@ class Ball{
   // batter pressed the button: t in ball time, x,y where the middle of the bat will be
   setSwing(s){if(!this.swing){this.swing=s;this.say('swing',{s})}}
   step(){const b=this.b,p=b.p,v=b.v,z0=p.z;this.n++;if(this.phase==='hit')this.runner();if(this.held>0||this.thrown){this.after+=DT;if(!this.res)this.throwing();return}air(b);
-    if(this.phase==='bowl'){if(z0<BATZ&&p.z>=BATZ)this.meet();if(this.phase==='bowl'&&this.t>4)this.end({runs:0,how:'dot'})}
+    if(this.phase==='bowl'){this.meet();if(this.phase==='bowl'&&this.t>4)this.end({runs:0,how:'dot'})}
     this.rest(z0)}
   rest(z0){const b=this.b,p=b.p,v=b.v;
     if(!this.gone&&Math.max(z0,p.z)>=0&&Math.min(z0,p.z)<=0){
@@ -74,10 +74,15 @@ class Ball{
     for(const q of BOXES){const dx=p.x-q.x,dz=p.z-q.z,ox=q.w/2+R-Math.abs(dx),oz=q.d/2+R-Math.abs(dz),oy=q.h+R-p.y;if(ox<=0||oz<=0||oy<=0)continue;
       if(oy<ox&&oy<oz){p.y=q.h+R;const s=bounce(b,0,1,0,.5,.4);if(s>.6)this.say('wall',{s,t:q.t})}else if(ox<oz){const n=dx>0?1:-1;p.x=q.x+n*(q.w/2+R);this.wall(n,0,.5,.4,q.t)}else{const n=dz>0?1:-1;p.z=q.z+n*(q.d/2+R);this.wall(0,n,.5,.4,q.t)}}
     for(const q of this.env.cow&&this.phase!=='bowl'?[...POSTS,{...this.env.cow,t:'cow'}]:POSTS){const dx=p.x-q.x,dz=p.z-q.z,r=Math.hypot(dx,dz);if(r<q.r+R&&p.y<q.h){const nx=dx/(r||1),nz=dz/(r||1);p.x=q.x+nx*(q.r+R);p.z=q.z+nz*(q.r+R);this.wall(nx,nz,.6,.4,q.t)}}}
-  // the ball reaches the bat's line
-  meet(){const s=this.swing;this.met=true;if(!s||this.remote)return;const h=contact(this.b,s,this.t);if(!h)return;this.apply(h)}
+  // the ball only counts as hit if it touches the blade that is drawn on screen
+  meet(){if(this.remote)return;const p=this.b.p,s=this.swing,t=s?this.t-s.t:-1;if(p.z<-2.5)return;if(p.z>-.2){this.met=true;return}
+    if((!s&&!this.bat)||(t>.3&&t<1.25)){this.dn=null;return}
+    const k=bladeAt(this.bat||s,clamp(this.t/.3,0,1),s,t),x=p.x-k.m.x,y=p.y-k.m.y,z=p.z-k.m.z,n=k.n,d=k.d,dn=x*n.x+y*n.y+z*n.z,was=this.dn;this.dn=dn;const near=R+.03;
+    if(was===undefined||was===null||was<=near||dn>near||dn<-.4)return;
+    const w=x*d.x+y*d.y+z*d.z,u=x*(d.y*n.z-d.z*n.y)+y*(d.z*n.x-d.x*n.z)+z*(d.x*n.y-d.y*n.x);if(Math.abs(u)>BLADEW+.045||Math.abs(w)>BLADEL+.045)return;
+    p.x+=n.x*(near-dn);p.y+=n.y*(near-dn);p.z+=n.z*(near-dn);const h=contact(this.b,{u:u/(BLADEW+.045),along:w/(BLADEL+.045),te:k.te,block:k.te===null,n,cross:k.cross>.5,loft:s&&s.loft,steer:s?s.steer:0});if(h){this.met=true;this.apply(h)}}
   apply(h){this.b.v={...h.v};this.b.w={...h.w};this.b.p={...h.p};this.b.sw=0;this.phase='hit';this.bounced=0;this.touch=false;this.hitInfo=h;this.say('hit',{h})}
-  fielders(){const p=this.b.p,v=this.b.v;if(this.n%12===0||!this.plan){this.plan=1;let best=null;const go=[];
+  fielders(){if(!this.f.length)return;const p=this.b.p,v=this.b.v;if(this.n%12===0||!this.plan){this.plan=1;let best=null;const go=[];
       this.f.forEach((f,i)=>{let hit=null;for(let t=.05;t<3.2;t+=.08){const k=Math.exp(-.28*t);let x=p.x+v.x*t*k,z=p.z+v.z*t*k,y=p.y+v.y*t-4.9*t*t;if(x>HALF)x=2*HALF-x;if(x<-HALF)x=-2*HALF-x;x=clamp(x,-HALF+.4,HALF-.4);z=clamp(z,ENDZ+.5,BACKZ-.5);if(y>2.1&&v.y>-30)continue;const need=Math.max(0,Math.hypot(x-f.x,z-f.z)-.35)/4.7;if(need<=t){hit={x,z,t};break}}
         if(!hit)hit={x:clamp(p.x+v.x*.6,-HALF+.5,HALF-.5),z:clamp(p.z+v.z*.8,ENDZ+.6,BACKZ-.5),t:4+Math.hypot(p.x-f.x,p.z-f.z)*.1};go[i]=hit;if(!best||hit.t<best.t)best={...hit,i}});
       this.eta=best.t;this.etaP=best;this.f.forEach((f,i)=>{f.go=i===best.i||go[i].t<best.t+.25?go[i]:{x:lerp(f.hx,go[i].x,.35),z:lerp(f.hz,go[i].z,.25)}})}
@@ -86,12 +91,25 @@ class Ball{
         if(this.rnd()<ch){f.has=true;this.holder=f;this.say(fly?'catch':'gather',{s});v.x=v.y=v.z=0;if(fly)this.end({out:true,runs:0,how:'caught'});else this.held=.5;return}
         this.say(fly?'drop':'misfield',{s});const k=fly?.3:.72;v.x=v.x*k+(this.rnd()-.5)*3;v.z*=k;v.y=Math.abs(v.y)*.3+1;this.bounced=this.bounced||(fly?1:0)}}}
 }
-// bat meets ball. s: x,y middle of the bat, t click time, loft, steer -1..1. tb: when the ball got here
-function contact(b,s,tb){const e=tb-(s.t+TC),te=e/TWIN;if(Math.abs(te)>1)return null;const p=b.p,v=b.v,cross=s.y>.95;
-  const dx=p.x-s.x,dy=p.y-s.y,lat=(cross?dy:dx)/.225,along=(cross?dx:dy)/.45;if(Math.abs(lat)>1||Math.abs(along)>1)return null;
-  const u=lat,Q=(1-.8*u*u)*(1-.5*along*along)*(1-.62*te*te),edge=Math.abs(u)>.76;
+// Where the blade is, for drawing and for hitting. a: where the player holds it, ready 0..1, sw: the swing, t: seconds since the click.
+// m middle of the blade, d handle to toe, n the way the face points, te: -1 late to 1 early (null when it is just held there)
+const unit=v=>{const l=Math.hypot(v.x,v.y,v.z)||1;v.x/=l;v.y/=l;v.z/=l;return v},mix3=(a,b,k)=>({x:lerp(a.x,b.x,k),y:lerp(a.y,b.y,k),z:lerp(a.z,b.z,k)});
+const SW0=.04,SW1=.27;
+function bladeAt(a,ready,sw,t){let x=a.x,y=a.y;const on=sw&&t>=0&&t<1.25;if(on){const k=Math.min(1,t/.07);x=lerp(sw.x0??sw.x,sw.x,k);y=lerp(sw.y0??sw.y,sw.y,k)}
+  const cr=clamp((y-.92)/.16,0,1),dir=z=>unit(mix3({x:.08,y:-1,z},{x:1,y:-.1,z:z*.6},cr)),face=(d,yaw)=>{const n={x:Math.sin(yaw),y:0,z:-Math.cos(yaw)},q=n.x*d.x+n.y*d.y+n.z*d.z;return unit({x:n.x-q*d.x,y:n.y-q*d.y,z:n.z-q*d.z})};
+  const idle=()=>{const d=dir(.12+.16*ready);return{m:{x,y,z:-.82+.12*ready},d,n:face(d,0),te:null,cross:cr}};if(!on)return idle();
+  const zone=k=>{const te=(k-.5)*2,yaw=((sw.steer||0)*(sw.loft?11:22)-te*(sw.loft?13:27)-24*cr)*rad,d=dir(lerp(.42,sw.loft?-.5:-.3,k));return{m:{x,y,z:lerp(-.5,-1.6,k)},d,n:face(d,yaw),te,cross:cr}};
+  const go=(p,q,k)=>({m:mix3(p.m,q.m,k),d:unit(mix3(p.d,q.d,k)),n:unit(mix3(p.n,q.n,k)),te:null,cross:cr});
+  if(t<SW0)return go(idle(),zone(0),t/SW0);if(t<=SW1)return zone((t-SW0)/(SW1-SW0));
+  const fd=unit({x:-.5,y:.5,z:.7}),fo={m:{x:x-.5+fd.x*BATMID,y:(sw.loft?1.62:1.42)+fd.y*BATMID,z:-1.45+fd.z*BATMID},d:fd,n:unit({x:-.6,y:.3,z:-.4})};
+  if(t<.45){const k=(t-SW1)/(.45-SW1),e=zone(1),md={m:{x:x-.12,y:1.35,z:-1.75},d:unit({x:-.15,y:.1,z:-1}),n:{x:0,y:1,z:0}};return k<.4?go(e,md,k/.4):go(md,fo,(k-.4)/.6)}
+  return t<.85?fo:go(fo,idle(),(t-.85)/.4)}
+// bat meets ball: u and along say where on the blade (-1..1), te how early or late
+function contact(b,s){const te=s.te||0,p=b.p,v=b.v,cross=s.cross;
+  const u=clamp(s.u,-1,1),along=clamp(s.along,-1,1),Q=s.block?.22*(1-u*u):(1-.8*u*u)*(1-.5*along*along)*(1-.62*te*te),edge=Math.abs(u)>.76;
+  if(s.block&&!edge){const n=s.n,q=v.x*n.x+v.y*n.y+v.z*n.z,j=-1.2*q,nv={x:(v.x+j*n.x)*.8,y:Math.min(1.2,(v.y+j*n.y)*.6),z:v.z+j*n.z};return{v:nv,w:{x:0,y:0,z:0},p:{...p},q:Math.max(0,Q),edge:false,block:true,cross,te:0,u,speed:Math.hypot(nv.x,nv.y,nv.z)}}
   let yaw,pit,Vb=21.5*(1-.45*te*te)*(s.loft?1.07:1);
-  if(edge){const k=(Math.abs(u)-.76)/.24;Vb=5-3*k;if(cross){yaw=-12*rad;pit=u>0?(48+26*k)*rad:-50*rad}else{yaw=Math.sign(u)*(52+30*k)*rad;pit=(8+14*k)*rad}}
+  if(edge){const k=(Math.abs(u)-.76)/.24;Vb=s.block?0:5-3*k;if(cross){yaw=-12*rad;pit=u>0?(48+26*k)*rad:-50*rad}else{yaw=Math.sign(u)*(52+30*k)*rad;pit=(8+14*k)*rad}}
   else{const uu=u*Math.abs(u)*(cross?0:30);yaw=((s.steer||0)*(s.loft?11:22)-te*(s.loft?13:27)+uu*(s.loft?.5:1)+(cross?-24:0))*rad;pit=(s.loft?25+te*9:1.5+te*7)*rad+(cross?u*Math.abs(u)*32*rad+(s.loft?0:-3*rad):0)}
   const c=Math.cos(pit),n={x:Math.sin(yaw)*c,y:Math.sin(pit),z:-Math.cos(yaw)*c},rel=(v.x-n.x*Vb)*n.x+(v.y-n.y*Vb)*n.y+(v.z-n.z*Vb)*n.z;if(rel>=0)return null;
   let j=-(1+.05+.45*Math.max(0,Q))*.86*rel,keep=edge?1:.55,o={x:n.x*(v.x*n.x+v.y*n.y+v.z*n.z),y:n.y*(v.x*n.x+v.y*n.y+v.z*n.z),z:n.z*(v.x*n.x+v.y*n.y+v.z*n.z)};
@@ -107,7 +125,7 @@ function foresee(d){const k=new Ball(d,[]);while(k.b.p.z<BATZ&&k.t<4)k.step();re
 const gauss=()=>{let s=0;for(let i=0;i<6;i++)s+=Math.random();return(s-3)/.707};
 // computer: 0 easy, 1 medium, 2 hard
 function botSwing(d,lv){const f=foresee(d),er=[1.8,1.25,.78][lv];if(Math.abs(f.x)>.95&&Math.random()<.85)return null;const hard=d.spin>.5?1.12:1+(d.pace-21)*.025;
-  const loft=Math.random()<(f.y>.35&&f.y<1?.42:.2);return{x:clamp(f.x,-1.2,1.2)+gauss()*.075*er*hard,y:clamp(f.y+gauss()*.09*er,.1,1.6),t:f.t-TC+gauss()*.031*er*hard,loft,steer:Math.round(Math.random()*2-1)*(loft?.4:.8)}}
+  const loft=Math.random()<(f.y>.35&&f.y<1?.42:.2);return{x:clamp(f.x,-1.2,1.2)+gauss()*.052*er*hard,y:clamp(f.y+gauss()*.075*er,.1,1.6),t:f.t-TC+gauss()*.031*er*hard,loft,steer:Math.round(Math.random()*2-1)*(loft?.4:.8)}}
 function botBall(lv){const r=Math.random(),spin=Math.random()<.3?.85:0,ac=[.34,.2,.1][lv],curl=clamp(gauss()*(.4+lv*.15),-1,1);
   return{tx:clamp((Math.random()<.7?0.05:.4)-curl*(spin?.45:.12)+gauss()*ac*1.3,-.9,.9),tz:clamp((r<.18+lv*.06?-1.9:r<.8?-4.3:-7)+gauss()*(.6+ac),-9,-1.4),pace:spin?14.5+Math.random()*2:18.5+lv*1.7+Math.random()*3,curl,spin,seed:Math.random()*2**31|0}}
-if(typeof module!=='undefined')module.exports={botRun,envOf,Ball,delivery,contact,foresee,botSwing,botBall,FIELDS,BATZ,TC,DT};
+if(typeof module!=='undefined')module.exports={bladeAt,botRun,envOf,Ball,delivery,contact,foresee,botSwing,botBall,FIELDS,BATZ,TC,DT};

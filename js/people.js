@@ -46,14 +46,8 @@ class Person{
 }
 function makeBat(){const H=new Heap(),s=new THREE.Shape();s.moveTo(-.035,0);s.lineTo(-.062,-.07);s.lineTo(-.066,-.5);s.quadraticCurveTo(-.05,-.57,0,-.57);s.quadraticCurveTo(.05,-.57,.066,-.5);s.lineTo(.062,-.07);s.lineTo(.035,0);const e=new THREE.ExtrudeGeometry(s,{depth:.036,bevelEnabled:true,bevelSize:.007,bevelThickness:.009,bevelSegments:1,curveSegments:5});e.translate(0,-.29,-.018);
   H.cyl(.021,.021,.31,0x1f6fb0,0,-.155,0,0,0,0,8);H.add(e,0xe9c07f);H.box(.142,.07,.056,0xc4452f,0,-.79,0);H.add(new THREE.PlaneGeometry(.3,.1),0xffffff,0,-.5,-.031,0,Math.PI,Math.PI/2,1,1,1,0,[.01,.01,.99,.24]);const m=new THREE.Mesh(H.geo(undefined,1),atlas().bat);m.castShadow=true;return ink(m)}
-const BATMID=.58;
 // batting pose as a function of time since the click. Returns grip point, blade direction and which way the face points
-function batPose(a,ready,sw,t){const x=a.x,z=BATZ,cross=clamp((a.y-.85)/.2,0,1);
-  const tap=Math.sin(performance.now()/260)*.02,st={h:tb(x-.12,.9+Math.max(0,tap),z-.06),d:tb(.05,-1,.16),n:tb(0,0,-1)},bl={h:tb(x-.34,1.16,z+.26),d:tb(.12,.72,.62),n:tb(.3,-.4,-.8)};
-  const c=v=>tb(v.x,v.y,v.z),mix=(p,q,k)=>({h:c(p.h).lerp(q.h,k),d:c(p.d).normalize().lerp(c(q.d).normalize(),k).normalize(),n:c(p.n).lerp(q.n,k)});
-  if(!sw||t<0)return mix(st,bl,ready*ready*(3-2*ready));
-  const s=sw,yw=(s.steer||0)*22*rad,cd=tb(.12,-1,.06).lerp(tb(1,-.08,-.12),cross).normalize(),cp={d:cd,n:tb(Math.sin(yw),s.loft?.4:.02,-Math.cos(yw)),h:tb(s.x,s.y,z).addScaledVector(cd,-BATMID)};
-  const mid={h:c(cp.h).add(tb(-.06,.08,.2)),d:tb(.2,-.35,.9).lerp(tb(.6,.1,.75),cross).normalize(),n:cp.n},fo={h:tb(x-.5,s.loft?1.62:1.42,z-.42),d:tb(-.5,s.loft?.5:.35,.72),n:tb(-.6,.3,-.4)},fm={h:tb(x-.16,1.2,z-.62),d:tb(-.05,.05,-1).lerp(tb(-.5,.1,-.85),cross).normalize(),n:tb(0,1,-.2)};
-  if(t<.07)return mix(bl,mid,(t/.07)**1.6);if(t<TC)return mix(mid,cp,(t-.07)/(TC-.07));if(t<.2)return mix(cp,fm,(t-TC)/(.2-TC));if(t<.34){const k=(t-.2)/.14;return mix(fm,fo,1-(1-k)**2)}if(t<.85)return fo;return mix(fo,st,clamp((t-.85)/.4,0,1))}
+function batPose(a,ready,sw,t){const k=bladeAt(a,ready,sw,t);BP.d.set(k.d.x,k.d.y,k.d.z);BP.n.set(k.n.x,k.n.y,k.n.z);BP.h.set(k.m.x,k.m.y,k.m.z).addScaledVector(BP.d,-BATMID);return BP}
+const BP={h:V(),d:V(),n:V()};
 const _bm=new THREE.Matrix4(),_bx=V(),_by=V(),_bz=V();
 function setBat(m,p){_by.copy(p.d).multiplyScalar(-1);_bz.copy(p.n).addScaledVector(_by,-p.n.dot(_by)).normalize().multiplyScalar(-1);_bx.crossVectors(_by,_bz);m.quaternion.setFromRotationMatrix(_bm.makeBasis(_bx,_by,_bz));m.position.copy(p.h)}
