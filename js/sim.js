@@ -1,6 +1,6 @@
 // Ball physics and gully rules. No drawing in here, so both browsers get the same answer from the same ball.
 // x: right of the batter (off side), y: up, z: towards the camera. Batter's stumps at z 0, bowler's end at z -17.
-const R=.036,G=9.81,DT=1/240,BATZ=-1.05,TC=.12,HALF=4.3,ROOF=7.6,ENDZ=-50,BACKZ=5.2,ENDH=4.6,LINES=[14,26,38],TWIN=.09;
+const R=.036,G=9.81,DT=1/240,BATZ=-1.05,TC=.12,HALF=4.3,ROOF=7.6,ENDZ=-50,BACKZ=5.2,ENDH=4.6,LINES=[14,26,38],TWIN=.115;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,k)=>a+(b-a)*k,rad=Math.PI/180;
 const rngOf=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 // spots on the road a bowler can aim for
@@ -76,20 +76,22 @@ class Ball{
 }
 // bat meets ball. s: x,y middle of the bat, t click time, loft, steer -1..1. tb: when the ball got here
 function contact(b,s,tb){const e=tb-(s.t+TC),te=e/TWIN;if(Math.abs(te)>1)return null;const p=b.p,v=b.v,cross=s.y>.95;
-  const dx=p.x-s.x,dy=p.y-s.y,lat=(cross?dy:dx)/.185,along=(cross?dx:dy)/.36;if(Math.abs(lat)>1||Math.abs(along)>1)return null;
+  const dx=p.x-s.x,dy=p.y-s.y,lat=(cross?dy:dx)/.225,along=(cross?dx:dy)/.45;if(Math.abs(lat)>1||Math.abs(along)>1)return null;
   const u=lat,Q=(1-.8*u*u)*(1-.5*along*along)*(1-.62*te*te),edge=Math.abs(u)>.76;
   let yaw,pit,Vb=21.5*(1-.45*te*te)*(s.loft?1.07:1);
   if(edge){const k=(Math.abs(u)-.76)/.24;Vb=5-3*k;if(cross){yaw=-12*rad;pit=u>0?(48+26*k)*rad:-50*rad}else{yaw=Math.sign(u)*(52+30*k)*rad;pit=(8+14*k)*rad}}
   else{const uu=u*Math.abs(u)*(cross?0:30);yaw=((s.steer||0)*22-te*30+uu+(cross?-24:0))*rad;pit=(s.loft?25+te*9:1.5+te*7)*rad+(cross?u*Math.abs(u)*32*rad+(s.loft?0:-3*rad):0)}
   const c=Math.cos(pit),n={x:Math.sin(yaw)*c,y:Math.sin(pit),z:-Math.cos(yaw)*c},rel=(v.x-n.x*Vb)*n.x+(v.y-n.y*Vb)*n.y+(v.z-n.z*Vb)*n.z;if(rel>=0)return null;
-  const j=-(1+.05+.45*Math.max(0,Q))*.86*rel,keep=edge?1:.55,o={x:n.x*(v.x*n.x+v.y*n.y+v.z*n.z),y:n.y*(v.x*n.x+v.y*n.y+v.z*n.z),z:n.z*(v.x*n.x+v.y*n.y+v.z*n.z)};
+  let j=-(1+.05+.45*Math.max(0,Q))*.86*rel,keep=edge?1:.55,o={x:n.x*(v.x*n.x+v.y*n.y+v.z*n.z),y:n.y*(v.x*n.x+v.y*n.y+v.z*n.z),z:n.z*(v.x*n.x+v.y*n.y+v.z*n.z)};
   const nv={x:o.x+(v.x-o.x)*keep+j*n.x,y:o.y+(v.y-o.y)*keep+j*n.y,z:o.z+(v.z-o.z)*keep+j*n.z};
+  // a left-click shot stays down, a lob goes up and over
+  if(!edge){const h=Math.hypot(nv.x,nv.z),lo=s.loft?.52:-.12,hi=s.loft?.8:.07;nv.y=clamp(nv.y,h*lo,h*hi);if(s.loft){const k=Math.hypot(nv.x,nv.y,nv.z);const c=Math.min(1,31/k);nv.x*=c;nv.y*=c;nv.z*=c}}
   return{v:nv,w:{x:s.loft?70:-60,y:-u*40,z:0},p:{...p},q:Math.max(0,Q),edge,cross,te,u,speed:Math.hypot(nv.x,nv.y,nv.z)}}
 // where and when an untouched ball reaches the bat, used by the computer batter
 function foresee(d){const k=new Ball(d,[]);while(k.b.p.z<BATZ&&k.t<4)k.step();return{x:k.b.p.x,y:k.b.p.y,t:k.t}}
 const gauss=()=>{let s=0;for(let i=0;i<6;i++)s+=Math.random();return(s-3)/.707};
 // computer: 0 easy, 1 medium, 2 hard
-function botSwing(d,lv){const f=foresee(d),er=[1.45,1,.62][lv];if(Math.abs(f.x)>.95&&Math.random()<.85)return null;const hard=d.spin>.5?1.12:1+(d.pace-21)*.025;
+function botSwing(d,lv){const f=foresee(d),er=[1.8,1.25,.78][lv];if(Math.abs(f.x)>.95&&Math.random()<.85)return null;const hard=d.spin>.5?1.12:1+(d.pace-21)*.025;
   const loft=Math.random()<(f.y>.35&&f.y<1?.42:.2);return{x:clamp(f.x,-1.2,1.2)+gauss()*.075*er*hard,y:clamp(f.y+gauss()*.09*er,.1,1.6),t:f.t-TC+gauss()*.031*er*hard,loft,steer:Math.round(Math.random()*2-1)*.8}}
 function botBall(lv){const r=Math.random(),spin=Math.random()<.3?.85:0,ac=[.34,.2,.1][lv],curl=clamp(gauss()*(.4+lv*.15),-1,1);
   return{tx:clamp((Math.random()<.7?0.05:.4)-curl*(spin?.45:.12)+gauss()*ac*1.3,-.9,.9),tz:clamp((r<.18+lv*.06?-1.9:r<.8?-4.3:-7)+gauss()*(.6+ac),-9,-1.4),pace:spin?14.5+Math.random()*2:18.5+lv*1.7+Math.random()*3,curl,spin,seed:Math.random()*2**31|0}}
