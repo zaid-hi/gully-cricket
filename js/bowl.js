@@ -37,6 +37,12 @@ const bandOf = (u) => (u < BAND.slow ? 'under' : u < BAND.good ? 'slow' : u < BA
 const FULL = -2.4; // a fast ball aimed closer to the batter than this is a yorker
 // where the ball will land for button b and the spot being pointed at
 const spotFor = (b, m) => (PICKS[b].k === 2 ? { x: m.x, z: lerp(-9.6, -7.6, clamp((m.z + 9) / 7.5, 0, 1)) } : { x: m.x, z: b > 3 ? Math.min(m.z, -2.2) : m.z });
+// how far to the side a ball nobody touches is when it passes the stumps
+function passX(d) {
+  const k = new Ball(d, []);
+  while (k.b.p.z < 0 && k.t < 4) k.step();
+  return k.b.p.x;
+}
 function bowlBall(b, m, u) {
   const P = PICKS[b],
     at = bandOf(u),
@@ -76,6 +82,13 @@ function bowlBall(b, m, u) {
       d.curl *= 0.35;
       d.tz += gauss() * er * 1.4;
     } else d.tz += gauss() * er * 3;
+  }
+  // only a red one is a wide: however much this turns, it still passes within reach
+  for (let i = 0; i < 3; i++) {
+    const x = passX(d),
+      o = Math.abs(x) - 0.82;
+    if (o <= 0) break;
+    d.tx -= Math.sign(x) * o * 1.05;
   }
   const slow = b > 3 ? 'Little turn' : 'Slower ball';
   return { d, at, say: at === 'best' ? 'Perfect!' : at === 'slow' ? slow : 'Good' };

@@ -1240,12 +1240,14 @@ const FEEL = (() => {
     star = 0;
   // the bowler keeps their own view long enough to see the shot, then it cuts, as a broadcast does
   const cutNow = () => iBat() || ball.after > 0.24 || !!ball.res;
+  let rim = 0.74; // how near the edge of the picture the ball may get
   function view(P, L, dt) {
     const b = ball.b.p,
       v = ball.b.v;
     let k = 3.6,
       f;
     if (vt === 0) {
+      rim = 0.74;
       lead.set(b.x, b.y, b.z);
       cz = 3.9;
       cy = 2.1;
@@ -1297,13 +1299,14 @@ const FEEL = (() => {
         f = lerp(f, end ? 38 : 52, 0.4 + 0.5 * w);
         k = 4.5;
       }
-      // it went behind the stumps: step back and look down, so the ball and the wicket stay together
-      const bk = step(b.z, -2.5, 1.5);
+      // it is near the batter's end or behind it: go up high, so the ball, both ends and whoever is running stay in one picture
+      const bk = step(b.z, -6, -1);
+      rim = lerp(0.74, 0.92, bk);
       if (bk > 0) {
-        P.y = lerp(P.y, 4.6, bk);
-        P.z = lerp(P.z, 5.15, bk);
-        L.lerp(_v.set(b.x * 0.5, 0.3, Math.min(b.z - 3.4, -1.5)), bk);
-        f = lerp(f, 58, bk);
+        P.y = lerp(P.y, 8.6, bk);
+        P.z = lerp(P.z, 5.3, bk);
+        L.lerp(_v.set(b.x * 0.4, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
+        f = lerp(f, 60, bk);
       }
     }
     if (go < 1 && !hot) {
@@ -1343,13 +1346,13 @@ const FEEL = (() => {
   }
   function lens(dt) {
     let on = 0;
-    if (ball && ball.phase === 'hit' && ph === 'live' && cam.was === 3 && !cut && edge(drawn(), 0) > 0.74) {
+    if (ball && ball.phase === 'hit' && ph === 'live' && cam.was === 3 && !cut && edge(drawn(), 0) > rim) {
       // turn just enough. Worked out fresh each frame, so the camera can never shake against itself
       let a = 0,
         z = 1;
       for (let i = 0; i < 9; i++) {
         const k = (a + z) / 2;
-        if (edge(seen, k) > 0.74) a = k;
+        if (edge(seen, k) > rim) a = k;
         else z = k;
       }
       edge(seen, z);

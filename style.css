@@ -2601,3 +2601,8 @@ body:not(.touch) #hint.go {
     bottom: calc(14px + env(safe-area-inset-bottom));
   }
 }
+@media (max-width: 560px) {
+  .touch.bat #hint {
+    max-width: calc(100vw - 226px);
+  }
+}

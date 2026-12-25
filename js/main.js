@@ -491,8 +491,8 @@ function onReady() {
   foeHold = sent = false;
   setTimeout(syncHold, 0);
   me = net.isHost ? 0 : 1;
-  names = net.isHost ? [net.name, net.foe] : [net.foe, net.name];
-  if (names[0] === names[1]) names[1] += ' 2';
+  if (net.foe === 'Player') net.foe = 'Your friend'; // they left the name box empty
+  names = net.isHost ? ['You', net.foe] : [net.foe, 'You'];
   show('#lobby', false);
   tossN = 0;
   series.begin(best);
@@ -786,7 +786,9 @@ function swing(loft) {
   if (ph !== 'live' || !iBat() || !ball || ball.swing) return; // a click always swings the bat, even when the ball has gone: then it is plainly too late
   const f = helpTo(ball.see, DU.decoy, aim, ball.pitched ? ball.t - DU.pt : -1),
     n = Math.hypot(aim.x - f.x, aim.y - f.y),
-    k = touch ? (n < 0.9 ? 0.75 : 0.35) : n < 0.6 ? 0.6 : 0,
+    near = clamp((n - 0.35) / 0.6, 0, 1),
+    // how far the bat reaches across to the ball by itself: a lot when it is close, less when it is well off
+    k = touch ? (n < 0.9 ? 0.75 : 0.35) : easy() ? lerp(0.85, 0.4, near) : lerp(0.75, 0.3, near),
     s = {
       x0: shown.x,
       y0: shown.y,
@@ -823,7 +825,7 @@ function finish(res) {
   ph = 'dead';
   lastRes = res;
   lastBig = res.runs > 3;
-  if (iBat() && ball && !ball.hitInfo) tag([whyMissed(), ball.d.k ? 'It was a ' + BALLS[ball.d.k].n.toLowerCase() : ''].filter(Boolean).join('\n'));
+  if (iBat() && ball && !ball.hitInfo) tag([whyMissed(), ball.d.k ? `It was a${ball.d.k === 5 ? 'n' : ''} ` + BALLS[ball.d.k].n.toLowerCase() + (ball.d.k === 3 ? ' ball' : '') : ''].filter(Boolean).join('\n'));
   // a hit that nobody ran for looks like nothing happened, so say so
   else if (!res.out && !res.wide && !res.runs) tag(iBat() && !ball.hitInfo.block && noRun++ < 3 ? 'No run\n' + (touch ? 'Tap RUN' : 'Click') + ' after a hit to score' : 'No run');
   const S = cur();
@@ -1443,7 +1445,7 @@ function batHint(n) {
   if (ph === 'live' || n > 2) return '';
   return touch
     ? [
-        'Drag to line the bat up. Tap HIT when the ring turns green',
+        'Drag the bat to the ball. Tap HIT on green',
         'LOB goes over the top',
         'Bat to one side of the ball sends it that way',
       ][n]
@@ -1458,7 +1460,7 @@ function whyMissed() {
     x = (s.x - f.x) / 0.13,
     y = (s.y - f.y) / 0.3,
     m = Math.max(Math.abs(t), Math.abs(x), Math.abs(y));
-  if (m === Math.abs(t)) return t < 0 ? 'Too early, wait for it' : 'Too late, click sooner';
+  if (m === Math.abs(t)) return t < 0 ? 'Too early, wait for it' : `Too late, ${touch ? 'tap' : 'click'} sooner`;
   if (m === Math.abs(x)) return x < 0 ? 'Bat too far left' : 'Bat too far right';
   return y < 0 ? 'Bat too low' : 'Bat too high';
 }
