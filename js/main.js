@@ -104,17 +104,16 @@ function build() {
   );
   ballM.castShadow = true;
   // drawn only where something is in front of the ball, so it is never lost behind the runner
-  ghost = new THREE.Mesh(
-    new THREE.SphereGeometry(0.052, 16, 10),
-    new THREE.MeshBasicMaterial({
-      color: 0xfff27a,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-      depthFunc: THREE.GreaterDepth,
-    }),
-  );
-  ghost.renderOrder = 6;
+  const seen = (r, color, opacity, order) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 16, 10),
+      new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth }),
+    );
+    m.renderOrder = order;
+    return m;
+  };
+  ghost = new THREE.Group();
+  ghost.add(seen(0.066, 0x1b1430, 0.75, 6), seen(0.05, 0xe4f53c, 1, 7));
   ballM.add(ghost);
   scene.add(ballM);
   ballLook();
@@ -1932,9 +1931,7 @@ function people(dt, sdt, now) {
   if (ph === 'live' || ph === 'dead') life.scoldTick(dt, now);
   if (T2) T2.people(dt);
 }
-const hold = V(),
-  SIDE = 1.35,
-  wideK = () => clamp((cam.aspect - 0.3) / 1.2, 0.35, 1); // less to the side on an upright phone, or the batter leaves the picture
+const hold = V();
 function view(dt) {
   let P = V(),
     L = V(),
@@ -1981,9 +1978,9 @@ function view(dt) {
     wantFov = t2.f;
     if (cam.was !== t2.r) k = 99;
   } else if (iBat()) {
-    // a little to the off side and above, so the swing goes across the picture and the bat does not hide the ball
-    P.set(shown.x * 0.16 + SIDE * wideK(), 2.2, 3.35);
-    L.set(0.1 - 1.5 * wideK() + shown.x * 0.1, 0.9, -8);
+    // straight down the pitch from behind the batter: the view the owner likes. `ghost` keeps the ball in sight behind the bat
+    P.set(shown.x * 0.22 + 0.16, 1.98, 3.75);
+    L.set(0.1 + shown.x * 0.1, 0.98, -9);
     if (ph === 'live') wantFov = 45;
     if (!cam.was || (T2 && cam.was !== 1 && cam.was !== 3)) k = 99;
   } else {
@@ -2087,7 +2084,7 @@ function draw(dt, now) {
   const S = G1 && ball && !WIN,
     p = S ? ball.b.p : null,
     on = G1 && ph !== 'over';
-  ghost.visible = !!(S && ball.phase === 'hit' && ph === 'live' && !holdB && !ball.res);
+  ghost.visible = !!(S && (ball.phase === 'hit' || iBat()) && ph === 'live' && !holdB && !ball.res);
   ballM.visible = blob.visible = !!(S || (on && run) || (on && (ph === 'wait' || ph === 'aim')));
   if (S) {
     if (holdB && ball.thrown) holdB = null; // let go: show the throw
