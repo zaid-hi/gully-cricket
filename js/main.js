@@ -131,6 +131,7 @@ function build() {
         transparent: true,
         opacity: o,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         depthTest: false,
       }),
@@ -153,7 +154,13 @@ function build() {
   tg.setIndex(ix);
   trail = new THREE.Mesh(
     tg,
-    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      depthWrite: false,
+    }),
   );
   trail.frustumCulled = false;
   trail.p = [];
@@ -2051,7 +2058,13 @@ function swoosh(on) {
     g.setIndex(ix);
     sweep = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        depthWrite: false,
+      }),
     );
     sweep.frustumCulled = false;
     scene.add(sweep);
