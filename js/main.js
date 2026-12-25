@@ -71,15 +71,15 @@ function build() {
   usePlace(PLACES[PlacePick.next()]);
   world = new World(scene);
   const K = [
-    { shirt: 0xe2503f, num: 7, pant: 0x2b3a67 },
-    { shirt: 0x1f8f95, num: 18, pant: 0x5a4030, skin: 0x8a5535 },
+    { shirt: 0xe2503f, num: 7, pant: 0x2b3a67, trim: 0xffd23e },
+    { shirt: 0x1f8f95, num: 18, pant: 0x5a4030, skin: 0x8a5535, trim: 0xf6efdc, curly: 1, top: 0.03, thick: 0.03, tash: 1 },
   ];
   batter = [new Person(scene, K[0]), new Person(scene, K[1])];
   bowler = batter;
   men = [
-    { shirt: 0xf2b134, num: 10, cap: 0x27598f },
-    { shirt: 0x7a4a86, num: 45, skin: 0x7b4a2e },
-    { shirt: 0x4d9a4f, num: 3, skin: 0xa56b45, cap: 0xc7432e },
+    { shirt: 0xf2b134, num: 10, cap: 0x27598f, trim: 0x27598f, pant: 0x4a5568 },
+    { shirt: 0x7a4a86, num: 45, skin: 0x7b4a2e, beard: 1, pant: 0xb9a27c },
+    { shirt: 0x4d9a4f, num: 3, skin: 0xa56b45, cap: 0xc7432e, trim: 0xf6efdc, pant: 0x34495e },
   ].map((o) => new Person(scene, o));
   life = new Life(scene, world, snd);
   life.place(world);
@@ -450,6 +450,7 @@ const show = (id, v) => {
   };
 function toMenu(stay) {
   if (!stay) {
+    talk.clear();
     net.leave();
     if (T2) T2.quit();
   }
@@ -607,23 +608,26 @@ function landed() {
     ]);
   else {
     tossUI(f + who(w) + ' won the toss', []);
+    const T = toss;
     if (solo)
       setTimeout(() => {
-        if (ph === 'toss') pick(Math.random() < 0.5 ? 'bat' : 'bowl', 1);
+        if (ph === 'toss' && toss === T) pick(Math.random() < 0.5 ? 'bat' : 'bowl', 1);
       }, 1300);
   }
 }
+let picked = null; // the latest choice, so a timer left over from an older toss does nothing
 function pick(c, far) {
   const w = toss.win,
     first = c === 'bat' ? w : other(w);
   if (!far) send({ k: 'pick', c });
   tossUI(who(w) + (w === me && names[w] === 'You' ? ' chose to ' : ' chose to ') + c, []);
   const o = toss.o,
-    seed = toss.seed;
+    seed = toss.seed,
+    mark = (picked = {});
   toss = null;
   setTimeout(
     () => {
-      if (ph === 'toss') {
+      if (ph === 'toss' && !toss && picked === mark) {
         show('#toss', false);
         $('#hud').style.visibility = '';
         G1 = { first, seed, overs: o, inn: -1, inns: [] };
@@ -635,6 +639,7 @@ function pick(c, far) {
   );
 }
 function nextInns() {
+  lastBig = false;
   HIST = [];
   fresh = true;
   G1.inn++;
@@ -1078,13 +1083,15 @@ function winTick(dt, now) {
   A.move(WX, WZ, 0.12, 0, dt, {
     stand: 1,
     hands: W.big
-      ? [V(WX - 0.15, cy + 0.06, cz), V(WX + 0.15, cy + 0.06, cz)]
-      : [V(WX - 0.48, 1.6 + 0.1 * s, WZ + 0.06), V(WX + 0.4, 1.68, WZ + 0.06)],
-    elbow: [V(-1, -0.3, 0), V(1, -0.3, 0)],
+      ? [V(WX + 0.15, cy + 0.06, cz), V(WX - 0.15, cy + 0.06, cz)]
+      : [V(WX + 0.4, 1.68, WZ + 0.06), V(WX - 0.46, 1.6 + 0.1 * s, WZ + 0.06)],
+    elbow: [V(1, -0.3, 0), V(-1, -0.3, 0)],
     look: V(WX, 2, WZ + 4),
+    grip: V(0.3 + 0.12 * s, 1, 0.12).normalize(),
+    hold: W.big ? 0 : 1,
   });
   A.g.position.y = y;
-  const H = A.arm[1][2].position;
+  const H = A.arm[0][2].position;
   bat.visible = !W.big;
   cup.visible = !!W.big;
   cup.position.set(WX, cy + y, cz);
@@ -1094,7 +1101,9 @@ function winTick(dt, now) {
     stand: 1,
     lean: 0.16,
     crouch: 0.08,
-    hands: [V(1.87, 1.62, WZ + 0.62), V(2.2, 1.62, WZ + 0.68)],
+    // both hands on top of the head, elbows out
+    hands: [V(2.17, 1.55, WZ + 0.6), V(1.86, 1.55, WZ + 0.7)],
+    elbow: [V(1, 0.3, 0.1), V(-1, 0.3, 0.1)],
     look: V(1.6, 0.1, WZ + 2.4),
   });
   L.g.position.y = 0;
@@ -1130,8 +1139,8 @@ function winTick(dt, now) {
       const k = Math.sin(now * 6 + i * 2);
       m.move(x, z, -a[0] * 0.35, 0, dt, {
         stand: 1,
-        hands: [V(x - 0.46, 1.62 + 0.1 * k, z + 0.06), V(x + 0.46, 1.62 - 0.1 * k, z + 0.06)],
-        elbow: [V(-1, -0.3, 0), V(1, -0.3, 0)],
+        hands: [V(x + 0.46, 1.62 - 0.1 * k, z + 0.06), V(x - 0.46, 1.62 + 0.1 * k, z + 0.06)],
+        elbow: [V(1, -0.3, 0), V(-1, -0.3, 0)],
         look: V(WX, 1.9, WZ + 2),
       });
       m.g.position.y = hop(5.6, 0.26, i * 1.3);
@@ -1322,6 +1331,7 @@ function setField(f) {
 function banner(t, s, out) {
   const b = $('#big'),
     q = $('#sub');
+  $('#tag').className = ''; // the result takes over from how it was hit
   b.className = q.className = '';
   void b.offsetWidth;
   b.textContent = t;
@@ -2109,8 +2119,9 @@ function draw(dt, now) {
   const low = S && ball.lost ? ball.low : 0,
     up = ballM.position.y - low;
   blob.position.set(ballM.position.x, low + 0.012, ballM.position.z);
-  blob.scale.setScalar(1 + up * 0.22);
-  blob.material.opacity = 0.55 / (1 + up * 0.5);
+  // the shadow stays big enough to read far up the street: it shows where the ball will come down
+  blob.scale.setScalar(Math.max(1 + up * 0.22, ballM.scale.x * (1 + up * 0.05)));
+  blob.material.opacity = Math.max(0.55 / (1 + up * 0.5), S && ball.phase === 'hit' ? 0.3 : 0);
   // streak behind the ball, the same length on any screen: points are kept by time, not by frame, and reused
   const T = trail.p,
     q = ballM.position;
@@ -2119,7 +2130,7 @@ function draw(dt, now) {
     T[0].copy(q);
     trail.due = Math.min((trail.due || 0) + dt, 0.05);
     for (; trail.due >= 1 / 75; trail.due -= 1 / 75) T.unshift((trail.old.pop() || V()).copy(q));
-    while (T.length > 15) trail.old.push(T.pop());
+    while (T.length > 19) trail.old.push(T.pop());
   } else if (holdB && T.length) trail.old.push(T.pop());
   const A = trail.geometry.attributes,
     c = ball && ball.phase === 'hit' && ball.hitInfo.q > 0.75 ? GOLD : PALE,
@@ -2131,12 +2142,12 @@ function draw(dt, now) {
         .subVectors(u, n)
         .cross(_d.copy(cam.position).sub(u))
         .normalize()
-        .multiplyScalar(wide * (1 - i / 14));
+        .multiplyScalar(wide * (1 - i / 18));
     if (i >= T.length - 1 || !(s.lengthSq() > 0)) s.set(0, 0, 0);
     for (let k = 0; k < 2; k++) {
       const e = k ? -1 : 1;
       A.position.setXYZ(i * 2 + k, u.x + e * s.x, u.y + e * s.y, u.z + e * s.z);
-      A.color.setXYZW(i * 2 + k, c[0], c[1], c[2], Math.max(0, 0.55 * (1 - i / 13)));
+      A.color.setXYZW(i * 2 + k, c[0], c[1], c[2], Math.max(0, 0.62 * (1 - i / 17)));
     }
   }
   A.position.needsUpdate = A.color.needsUpdate = true;
@@ -2164,7 +2175,7 @@ function draw(dt, now) {
       ok = Math.abs(left) <= GOOD,
       g = 1 + clamp(left, -0.12, 1.5) * 2.4;
     ring.position.set(spot.position.x, 0.03, spot.position.z);
-    ring.scale.set(1.25 * g, 2.7 * g, 1);
+    ring.scale.set(1.75 * g, 3.8 * g, 1);
     ring.material.color.setHex(ok ? 0x35d07a : left < 0 ? 0xe2503f : 0xffffff);
     spot.children[0].material.color.setHex(ok ? 0x35d07a : 0xffcf33);
   } else spot.children[0].material.color.setHex(0xffcf33);

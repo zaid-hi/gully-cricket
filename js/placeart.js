@@ -215,17 +215,20 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
             'varying vec2 k;varying vec3 w;uniform float t,hw,roof;uniform vec3 sky;uniform vec3 c[8];' +
             RIP +
             `void main(){
-  vec2 rp=ring(w.xz*2.4,t)+ring(w.xz*3.3+5.,t*1.2);
+  float D=distance(w,cameraPosition),near=1.-smoothstep(7.,17.,D);
+  vec2 rp=(ring(w.xz*2.4,t)+ring(w.xz*3.3+5.,t*1.2))*near;
   vec3 I=normalize(w-cameraPosition),n=normalize(vec3(rp.x*.09,1.,rp.y*.09)),r=reflect(I,n);
   float s=r.x>0.?1.:-1.,d=(s*hw-w.x)/(abs(r.x)<.001?.001*s:r.x),y=r.y*d,z=w.z+r.z*d;
   int id=int(mod(floor(-z/7.8)+(s>0.?3.:0.),8.));vec3 q=c[0];for(int i=1;i<8;i++)if(i==id)q=c[i];
-  q=mix(vec3(dot(q,vec3(.33))),q,.55)*.55;q=mix(q,vec3(.12,.1,.18),step(.62,fract(z*.23))*step(abs(y-2.1),.55));q=mix(q,vec3(.85,.78,.66),step(abs(y-3.45),.12));
-  vec3 rf=mix(q,sky,smoothstep(roof-.2,roof+.2,y));
+  q=mix(vec3(dot(q,vec3(.33))),q,.55)*.55;q=mix(q,vec3(.12,.1,.18),smoothstep(.55,.7,fract(z*.23))*smoothstep(.75,.4,abs(y-2.1))*near*.8);
+  vec3 rf=mix(q,sky,smoothstep(roof-1.2,roof+1.2,y));
   float fr=mix(.42,.9,pow(1.-clamp(-I.y,0.,1.),2.2));
   vec3 base=mix(vec3(.17,.15,.13),vec3(.13,.12,.11),k.y);
   vec3 o=mix(base,rf,fr)+max(0.,rp.x+rp.y)*.12;
   float edge=1.-smoothstep(.8,1.,k.x);
-  o+=smoothstep(.72,.86,k.x)*edge*.07;
+  // one long glint of sky, and a dark wet rim soaking into the road
+  o=mix(o,sky*1.08,.55*smoothstep(.16,.02,abs(k.x*sin(w.x*1.3+w.z*.7)-.28))*(1.-smoothstep(.55,.8,k.x)));
+  o=mix(o,vec3(.1,.09,.1),smoothstep(.74,.9,k.x)*.75);
   gl_FragColor=vec4(o,edge*mix(.62,.93,k.y));
   #include <colorspace_fragment>
 }`,
@@ -317,9 +320,13 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       line = [];
     for (const [s, z, y] of TUBES) {
       L.box(0.05, 0.06, 1.25, '#f4fbff', s * (HALF - 0.16), y, z);
-      halo(s * (HALF - 0.09), y - 0.5, z, 6.4, 5.4, '#7f93a8', (-s * Math.PI) / 2);
-      halo(s * (HALF - 0.3), y, z, 2.3, 1.1, '#c8def0', (-s * Math.PI) / 2);
+      halo(s * (HALF - 0.09), y - 0.5, z, 6.8, 5.6, '#667a90', (-s * Math.PI) / 2);
+      halo(s * (HALF - 0.3), y, z, 1.9, 0.6, '#6f7f8f', (-s * Math.PI) / 2);
     }
+    // warm light spilling out round the lit windows
+    WINDOWS.forEach((q, i) => {
+      if (i % 3 === 1) halo(q.s * (HALF - 0.12), q.y - 0.25, q.z, 4.6, 3.8, '#c98440', (-q.s * Math.PI) / 2);
+    });
     // strings of bulbs, wall to wall
     let k = 0;
     for (let z = -11; z > -30; z -= 6.2) {
@@ -552,8 +559,8 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
     night: {
       bg: 0x10142e,
       fog: [0x10142e, 34, 120],
-      hemi: [0xb4bff4, 0x6a5876, 1.5],
-      sun: [0xf2f4ff, 1.35],
+      hemi: [0xa3aeea, 0x64506e, 1.42],
+      sun: [0xdfe6ff, 0.86],
       signs: 0x8a86a0,
       crows: false,
       glow: true,
@@ -571,13 +578,16 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
           const s = 1;
           g.fillRect(r() * w, r() * h * 0.46, s, s);
         }
-        const x = w * 0.79,
-          y = h * 0.33,
-          q = g.createRadialGradient(x, y, 8, x, y, 60);
-        q.addColorStop(0, '#fff3cf66');
-        q.addColorStop(1, '#fff3cf00');
-        g.fillStyle = q;
-        g.fillRect(x - 60, y - 60, 120, 120);
+        // the glow runs over the edge of the picture and comes back in on the other side
+        for (const x of [w * 0.79, w * -0.21]) {
+          const y = h * 0.33,
+            q = g.createRadialGradient(x, y, 6, x, y, 60);
+          q.addColorStop(0, '#fff3cf50');
+          q.addColorStop(0.4, '#fff3cf1c');
+          q.addColorStop(1, '#fff3cf00');
+          g.fillStyle = q;
+          g.fillRect(x - 60, y - 60, 120, 120);
+        }
       },
       road(g, w, h, X, Z, px, sx, sz) {
         g.globalCompositeOperation = 'multiply';
@@ -601,12 +611,27 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
           g.fillRect(-1, -1, 2, 2);
           g.restore();
         }
+        // and warm patches under the lit ground floor windows
+        WINDOWS.forEach((v, i) => {
+          if (i % 3 !== 1 || v.y > 3) return;
+          g.save();
+          g.translate(X(v.s * (HALF - 1)), Z(v.z));
+          g.scale(sx * 2.6, sz * 2.2);
+          const q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          q.addColorStop(0, '#8a5a22');
+          q.addColorStop(1, '#00000000');
+          g.fillStyle = q;
+          g.fillRect(-1, -1, 2, 2);
+          g.restore();
+        });
         g.globalCompositeOperation = 'source-over';
       },
-      shade(H, B) {
+      shade(H, B, W, L) {
         for (const [K, m] of [
           [H, 1],
+          [W, 1],
           [B, 0.3],
+          [L, 0.3],
         ])
           for (let i = 0; i < K.c.length; i += 3) {
             const k = lit(K.p[i + 2]) * m * (1 - 0.45 * smooth(3, 8, K.p[i + 1]));

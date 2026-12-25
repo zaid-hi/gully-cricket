@@ -71,10 +71,77 @@ const Life = (() => {
     const m = H.mesh();
     m.material.dispose();
     m.material = MAT ??= toon(0xffffff, { vertexColors: true });
-    return line ? ink(m) : m;
+    if (!line) return m;
+    ink(m);
+    if (H.thin) {
+      // small things (spectacles, buttons, bangles) are drawn without the outline, which would swallow them
+      const g = new THREE.BufferGeometry(),
+        o = m.children[0];
+      for (const k of ['position', 'normal']) g.setAttribute(k, m.geometry.attributes[k]);
+      g.setIndex(H.i.filter((_, i) => !H.thin.some(([a, b]) => i >= a && i < b)));
+      o.geometry = g;
+    }
+    return m;
   };
-  const orbIn = (H, r, c, x, y, z, sx = 1, sy = 1, sz = 1, n = 14) => {
-    const g = new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
+  // everything f adds to H goes without an outline
+  const thin = (H, f) => {
+    const a = H.i.length;
+    f();
+    (H.thin ||= []).push([a, H.i.length]);
+  };
+  // a soft limb through points [x, y, z, thickness, squash], round at both ends
+  const soft = (H, pts, c, n = 14, f = LITE ? 3 : 5) => {
+    n = fewer(n);
+    const at = pts.map((p) => V(p[0], p[1], p[2])),
+      C = new THREE.CatmullRomCurve3(at, false, 'centripetal'),
+      M = (pts.length - 1) * f,
+      P = [],
+      I = [],
+      T = V(),
+      X = V(1, 0, 0),
+      Y = V(),
+      Q = V(),
+      ring = (o, r, q) => {
+        for (let j = 0; j < n; j++) {
+          const a = (j / n) * 2 * PI;
+          P.push(o.x + (X.x * Math.cos(a) * q + Y.x * Math.sin(a)) * r, o.y + (X.y * Math.cos(a) * q + Y.y * Math.sin(a)) * r, o.z + (X.z * Math.cos(a) * q + Y.z * Math.sin(a)) * r);
+        }
+      },
+      rad = (t, k) => {
+        const x = Math.min(t * (pts.length - 1), pts.length - 1.0001),
+          i = x | 0;
+        return lerp(pts[i][k] ?? 1, pts[i + 1][k] ?? 1, bump(x - i, 0, 1));
+      };
+    const cap = [0.05, 0.5, 0.82];
+    for (let i = -3; i <= M + 3; i++) {
+      const t = clamp(i / M, 0, 1);
+      C.getTangent(clamp(t, 0.001, 0.999), T);
+      X.addScaledVector(T, -X.dot(T)).normalize();
+      Y.crossVectors(T, X);
+      C.getPoint(t, Q);
+      let r = rad(t, 3);
+      const e = i < 0 ? -i : i > M ? i - M : 0;
+      if (e) {
+        Q.addScaledVector(T, (i < 0 ? -1 : 1) * r * Math.sqrt(1 - cap[3 - e] ** 2) * 0.8);
+        r *= cap[3 - e];
+      }
+      ring(Q, r, rad(t, 4));
+    }
+    const R_ = P.length / 3 / n;
+    for (let i = 0; i < R_ - 1; i++)
+      for (let j = 0; j < n; j++) {
+        const a = i * n + j,
+          b = i * n + ((j + 1) % n);
+        I.push(a, b, a + n, b, b + n, a + n);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setIndex(I);
+    g.computeVertexNormals();
+    return H.add(g, c);
+  };
+  const orbIn = (H, r, c, x, y, z, sx = 1, sy = 1, sz = 1, n = 20) => {
+    const g = new THREE.SphereGeometry(r, fewer(n), Math.ceil(fewer(n) * 0.7));
     g.scale(sx, sy, sz);
     return H.add(g, c, x, y, z);
   };
@@ -83,10 +150,17 @@ const Life = (() => {
       B = V(...b),
       d = B.clone().sub(A),
       l = d.length(),
-      g = new THREE.CylinderGeometry(r2, r, l, 10);
+      g = new THREE.CylinderGeometry(r2, r, l, 16);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()));
     A.add(B).multiplyScalar(0.5);
     return H.add(g, c, A.x, A.y, A.z);
+  };
+  // shin, foot and slipper, standing at x, y, z with the shin going up l metres
+  const foot = (H, x, y, z, skin, slip, l) => {
+    H.add(tube([[0.03, 0.034, 0.04], [0.08, 0.034, 0.038], [0.2 * l + 0.1, 0.047, 0.05, -0.006], [0.6 * l + 0.05, 0.052, 0.056, -0.01], [l + 0.03, 0.05, 0.052]], 12, 0, 1, 2), skin, x, y, z); // prettier-ignore
+    thin(H, () => H.add(mould(orb3(1, 14, 10), (v) => v.set(v.x * (0.042 + 0.006 * v.z), Math.max(v.y, -0.4) * (v.z > 0 ? 0.05 - 0.024 * v.z : 0.05), v.z * 0.12)), skin, x, y + 0.035, z + 0.05));
+    H.add(tube([[-0.012, 0.05, 0.13], [0.01, 0.05, 0.13]], 16, 3, 0.8), slip, x, y + 0.006, z + 0.05);
+    for (const s of [-1, 1]) H.add(new THREE.CapsuleGeometry(0.0095, 0.08, 3, 6), shade3(slip, 0.6), x + s * 0.022, y + 0.058, z + 0.095, PI / 2 + 0.25, 0, s * -0.42);
   };
   const grp = (p, ...k) => {
     const g = new THREE.Group();
@@ -99,93 +173,119 @@ const Life = (() => {
     const S = o.skin || '#96603f',
       root = new THREE.Group(),
       tor = grp(root),
-      H = new Heap();
+      H = new Heap(),
+      hem = o.trim || shade3(o.top, 0.62);
     root.add(tor);
     tor.position.y = o.hip ?? 0.88;
+    const belly = (v) => {
+        if (v.z > 0) v.z += 0.075 * bump(v.y, -0.12, 0.08) * (1 - bump(v.y, 0.1, 0.3)) * (1 - (v.x / 0.22) ** 2);
+      },
+      wrap = (rings, n = 28) => (o.belly ? mould(tube(rings, n, 1, 0.9, 3), belly) : tube(rings, n, 1, 0.9, 3));
     if (o.saree) {
-      orbIn(H, 0.23, o.top, 0, 0.24, 0, 1.12, 1.18, 0.88);
-      orbIn(H, 0.25, o.saree, 0, 0.02, 0, 1.12, 0.8, 0.95);
-      for (let i = 0; i < 6; i++) {
-        const k = i / 5;
-        H.box(
-          0.15,
-          0.13,
-          0.05,
-          o.saree,
-          lerp(-0.17, 0.2, k),
-          lerp(0.04, 0.47, k),
-          0.2 - Math.abs(k - 0.35) * 0.09,
-          -0.2 * (k - 0.4),
-          0,
-          -0.75,
-        );
-        H.box(
-          0.035,
-          0.13,
-          0.055,
-          o.gold,
-          lerp(-0.17, 0.2, k) - 0.075,
-          lerp(0.04, 0.47, k) + 0.03,
-          0.205 - Math.abs(k - 0.35) * 0.09,
-          0,
-          0,
-          -0.75,
-        );
-      }
+      // a woman's shape in the blouse, then the cloth: round the waist, and up across the front to the left shoulder
+      const W = [[-0.13, 0.215, 0.18], [-0.04, 0.205, 0.17], [0.05, 0.168, 0.135], [0.13, 0.16, 0.128, 0.004], [0.22, 0.172, 0.148, 0.014], [0.3, 0.172, 0.134, 0.006], [0.36, 0.152, 0.108, -0.004], [0.41, 0.1, 0.082, -0.006], [0.44, 0.06, 0.06, 0]]; // prettier-ignore
+      H.add(tube(W, 28, 1, 0.94, 3), o.top);
+      H.add(tube([[0.03, 0.172, 0.139], [0.075, 0.17, 0.137], [0.11, 0.166, 0.133, 0.003]], 28, 0, 0.94, 3), S); // prettier-ignore
+      const cloth = (lo, hi, fat) =>
+        mould(tube(W, 40, 0, 0.94, 7), (v) => {
+          const q = v.y - 0.13 - v.x * 1.45, // height above the slanting line
+            up = v.z > 0 ? bump(q, lo - 0.03, lo + 0.01) * (1 - bump(q, hi - 0.01, hi + 0.03)) : bump(v.x, 0.02, 0.05) * bump(v.y, 0.25, 0.3),
+            waist = 1 - bump(v.y, 0.03, 0.07),
+            on = Math.max(up, lo < -0.12 ? waist : 0),
+            fold = 0.006 * Math.sin(q * 90) * up;
+          v.x *= lerp(0.9, 1 + fat, on);
+          v.z = v.z * lerp(0.9, 1 + fat, on) + (v.z > 0 ? fold : 0);
+          if (v.y > 0.34) v.y += 0.012 * on;
+        });
+      H.add(cloth(-0.15, 0.09, 0.07), o.saree);
+      H.add(cloth(0.06, 0.1, 0.1), o.gold);
+      H.add(cloth(-0.115, -0.09, 0.1), o.gold);
+      H.add(new THREE.TorusGeometry(0.07, 0.007, 5, 22), o.gold, 0, 0.43, 0.018, PI / 2 - 0.5);
+    } else if (o.vest) {
+      // bare shoulders, a cotton vest with two straps, a folded lungi at the waist
+      H.add(wrap(SHIRT.slice(1).map(([y, x, z, d]) => [y, x * 0.985, z * 0.985, d])), S);
+      H.add(wrap(SHIRT.filter((q) => q[0] > -0.1 && q[0] < 0.26).concat([[0.275, 0.19, 0.137, 0.001]])), o.top);
+      for (const k of [-1, 1]) H.add(new THREE.TorusGeometry(0.105, 0.021, 6, 14, PI), o.top, k * 0.105, 0.29, 0, 0, PI / 2, 0, 1.28, 1.13, 1);
+      H.add(tube([[-0.16, 0.2, 0.165], [-0.08, 0.21, 0.18, 0.012], [-0.02, 0.207, 0.182, 0.02], [0.0, 0.198, 0.17, 0.016]], 26, 1, 0.9, 2), o.low); // prettier-ignore
     } else {
-      orbIn(H, 0.21, o.top, 0, 0.24, 0, 1.1, 1.25, 0.8);
-      orbIn(H, 0.2, o.low, 0, 0, 0, 1.08, 0.7, 0.9);
-      if (o.belly) orbIn(H, 0.19, o.top, 0, 0.12, 0.07, 1, 0.95, 0.9);
-      if (o.vest) for (const s of [-1, 1]) orbIn(H, 0.085, S, s * 0.185, 0.42, 0, 1, 0.9, 0.9);
+      H.add(wrap(SHIRT), o.top);
+      H.add(wrap([[-0.148, 0.2425, 0.2145, 0.014], [-0.118, 0.2325, 0.2, 0.012]]), hem); // prettier-ignore
+      H.add(tube([[-0.2, 0.09, 0.09], [-0.17, 0.17, 0.14], [-0.1, 0.19, 0.155], [-0.05, 0.172, 0.13]], 20, 0, 0.9), o.low); // prettier-ignore
+      H.add(tube([[0.408, 0.104, 0.092, -0.004], [0.435, 0.078, 0.078, 0], [0.45, 0.073, 0.075, 0.003], [0.442, 0.058, 0.06, 0.003]], 20, 0, 1, 2), hem); // prettier-ignore
+      if (o.low && o.belly) thin(H, () => {
+        for (let i = 0; i < 4; i++) orbIn(H, 0.009, '#fff8ec', 0, 0.02 + i * 0.09, (i > 2 ? 0.14 : 0.15) + (i < 2 ? 0.075 : i < 3 ? 0.035 : 0), 1, 1, 0.5, 6);
+      });
     }
-    rod(H, [0, 0.4, 0], [0, 0.58, 0], 0.06, 0.055, S);
+    H.add(tube([[0.38, 0.075, 0.07], [0.46, 0.057, 0.057], [0.55, 0.054, 0.056], [0.64, 0.062, 0.07]], 14, 0), S); // prettier-ignore
     tor.add(part(H));
+    // the same heads as the players, with a mouth that can talk
     const h = grp(tor),
       K = new Heap(),
-      dk = '#1b1430';
+      put = (_, g, c, l, ...at) => K.add(g, c, ...at),
+      look = { ...o, talks: 1, top: undefined, bun: o.saree, nape: o.saree ? -0.4 : o.nape };
     h.position.y = 0.7;
-    orbIn(K, 0.165, S, 0, 0, 0, 0.97, 1.08, 0.98, 18);
-    const cap = new THREE.SphereGeometry(0.18, 18, 10, 0, 6.3, 0, o.bald ? 1.15 : o.saree ? 1.7 : 1.5);
-    if (o.bald) {
-      const c = new THREE.TorusGeometry(0.15, 0.04, 6, 16, 3.6);
-      K.add(c, o.hair || '#ddd6cc', 0, 0.02, -0.03, PI / 2, 0, PI + 0.23);
-    } else K.add(cap, o.hair || '#1f1722', 0, 0.018, -0.018, -0.34);
+    faceOn(put, 0, look);
     if (o.saree) {
-      orbIn(K, 0.095, '#1f1722', 0, 0.02, -0.2);
-      for (let i = 0; i < 9; i++)
-        orbIn(K, 0.026, '#fffaf0', Math.cos((i / 9) * 6.283) * 0.09, 0.02 + Math.sin((i / 9) * 6.283) * 0.09, -0.2, 1, 1, 1, 6);
+      thin(K, () => {
+      // jasmine round the bun, a red dot, gold at the ears and nose
+      for (let i = 0; i < 14; i++)
+        orbIn(K, 0.021, i % 3 ? '#fffaf0' : '#f3ead0', Math.cos((i / 14) * 6.283) * 0.088, 0.05 + Math.sin((i / 14) * 6.283) * 0.088, -0.2 + 0.01 * (i % 2), 1, 1, 1, 6);
+      orbIn(K, 0.013, '#c4203a', 0, 0.078, 0.158, 1, 1, 0.4, 8);
+      orbIn(K, 0.008, o.gold, 0.026, -0.022, 0.176, 1, 1, 1, 6);
+      for (const s of [-1, 1]) {
+        orbIn(K, 0.014, o.gold, s * 0.168, -0.05, 0.004, 1, 1, 1, 8);
+        K.add(new THREE.ConeGeometry(0.018, 0.034, 8), o.gold, s * 0.168, -0.074, 0.004);
+      }
+      });
     }
-    for (const s of [-1, 1]) {
-      orbIn(K, 0.04, '#ffffff', s * 0.063, 0.025, 0.147, 1, 1.1, 0.5, 10);
-      orbIn(K, 0.018, dk, s * 0.058, 0.02, 0.167, 1, 1, 0.6, 8);
-      orbIn(K, 0.036, S, s * 0.158, 0, 0, 1, 1, 1, 8);
-      K.box(0.075, 0.018, 0.02, o.hair || dk, s * 0.062, o.angry ? 0.078 : 0.092, 0.158, 0, 0, s * (o.angry ? 0.5 : -0.12));
-      if (o.saree) orbIn(K, 0.016, o.gold, s * 0.165, -0.04, 0.01, 1, 1, 1, 6);
-      if (o.specs) K.add(new THREE.TorusGeometry(0.05, 0.008, 5, 14), dk, s * 0.063, 0.022, 0.17);
-    }
-    orbIn(K, 0.026, S, 0, -0.018, 0.17, 1, 1, 1, 8);
-    if (o.tash) {
-      for (const s of [-1, 1]) K.box(0.075, 0.028, 0.03, o.hair || dk, s * 0.034, -0.05, 0.16, 0, 0, -s * 0.25);
-    }
+    if (o.specs) thin(K, () => {
+      for (const s of [-1, 1]) {
+        K.add(new THREE.TorusGeometry(0.046, 0.0065, 6, 20), '#1b1430', s * 0.064, 0.02, 0.166, 0, s * 0.3);
+        K.box(0.006, 0.008, 0.16, '#1b1430', s * 0.144, 0.03, 0.08, 0, s * 0.22);
+      }
+      K.box(0.04, 0.007, 0.007, '#1b1430', 0, 0.026, 0.178);
+    });
     h.add(part(K));
+    const E = new Heap();
+    eyesOn((_, g, c, l, ...at) => E.add(g, c, ...at), 0, look);
+    const eyes = part(E, 0);
+    eyes.position.y = 0.022;
+    eyes.castShadow = false;
+    // a blink now and then, each in their own time
+    const off = R() * 4;
+    eyes.onBeforeRender = () => {
+      const b = (performance.now() / 1000 + off) % 4.1;
+      eyes.scale.y = b < 0.14 ? 0.12 + 0.88 * Math.abs(b / 0.07 - 1) : 1;
+    };
+    h.add(eyes);
     const mo = new Heap();
-    orbIn(mo, 0.045, '#6d1f2b', 0, 0, 0, 1, 1, 0.45, 12);
+    orbIn(mo, 0.043, '#5a1822', 0, 0, 0, 1, 1, 0.45, 16);
+    orbIn(mo, 0.026, '#c4574f', 0, -0.02, 0.008, 1, 0.6, 0.5, 10);
+    mo.box(0.05, 0.013, 0.01, '#fff8ec', 0, 0.029, 0.013);
     const mouth = part(mo, 0);
-    mouth.position.set(0, -0.09, 0.142);
+    mouth.position.set(0, -0.09, 0.143);
     mouth.scale.y = 0.2;
     h.add(mouth);
     const arm = [1, -1].map((s, i) => {
-      const A = new Heap();
-      rod(A, [0, 0, 0], [0, -0.27, -0.02], 0.062, 0.052, o.vest ? S : o.top);
-      rod(A, [0, -0.27, -0.02], [0, -0.53, 0.02], 0.044, 0.036, S);
-      orbIn(A, 0.052, S, 0, -0.56, 0.02);
-      if (o.saree) for (const y of [-0.45, -0.48]) A.cyl(0.047, 0.047, 0.016, y < -0.46 ? '#2f9e8f' : '#ffcf33', 0, y, 0.01);
+      const A = new Heap(),
+        T = (r, n = 14, e = 0, f = 2) => tube(r.map(([y, a, b, d]) => [y, a, b, d]).reverse(), n, e, 1, f);
+      // skin from shoulder to wrist with a soft elbow, a sleeve, and a half closed hand
+      A.add(T([[0.02, 0.03, 0.03], [-0.03, 0.05, 0.05], [-0.14, 0.047, 0.05], [-0.25, 0.042, 0.044, -0.012], [-0.31, 0.045, 0.045, -0.012], [-0.4, 0.039, 0.04, 0.002], [-0.5, 0.029, 0.032, 0.018], [-0.54, 0.03, 0.034, 0.02]], 14, 3), S); // prettier-ignore
+      if (!o.vest) {
+        A.add(T([[0.052, 0.01, 0.01], [0.046, 0.034, 0.036], [0.024, 0.056, 0.058], [-0.02, 0.067, 0.07], [-0.08, 0.069, 0.072], [o.saree ? -0.13 : -0.18, 0.072, 0.076]], 18, 1), o.top); // prettier-ignore
+        const y = o.saree ? -0.13 : -0.18;
+        A.add(T([[y + 0.022, 0.0735, 0.0775], [y - 0.003, 0.0745, 0.0785]], 18, 1, 0), o.saree ? o.gold : hem);
+      } else orbIn(A, 0.056, S, 0, 0.0, 0);
+      A.add(mould(orb3(0.046, 14, 10), (v) => ((v.x *= 0.62), (v.y *= 1.05))), S, 0, -0.575, 0.02);
+      for (let q = 0; q < 4; q++) A.add(new THREE.CapsuleGeometry(0.0125, 0.045, 3, 7), S, -s * 0.004, -0.625 + 0.006 * Math.abs(q - 1.4), 0.056 - q * 0.0235, 0, 0, s * -0.16);
+      A.add(new THREE.CapsuleGeometry(0.013, 0.038, 3, 7), S, -s * 0.012, -0.578, 0.066, -0.5, 0, 0);
+      if (o.saree) thin(A, () => { for (const [y, c] of [[-0.452, '#ffcf33'], [-0.47, '#2f9e8f'], [-0.488, '#ffcf33'], [-0.506, '#c4203a']]) A.add(new THREE.TorusGeometry(0.036, 0.0075, 6, 16), c, 0, y, 0.012, PI / 2); }); // prettier-ignore
       if (o.pin && i) {
-        A.cyl(0.04, 0.04, 0.34, '#d9a566', 0, -0.57, 0.2, PI / 2);
-        A.cyl(0.017, 0.017, 0.52, '#a8743c', 0, -0.57, 0.2, PI / 2);
+        A.add(tube([[-0.17, 0.036, 0.036], [-0.1, 0.043, 0.043], [0.1, 0.043, 0.043], [0.17, 0.036, 0.036]], 14, 3, 1, 2), '#d9a566', 0, -0.6, 0.2, PI / 2); // prettier-ignore
+        A.add(tube([[-0.27, 0.013, 0.013], [-0.25, 0.021, 0.021], [-0.17, 0.015, 0.015], [0.17, 0.015, 0.015], [0.25, 0.021, 0.021], [0.27, 0.013, 0.013]], 10, 3, 1, 2), '#a8743c', 0, -0.6, 0.2, PI / 2); // prettier-ignore
       }
       const m = part(A);
-      m.position.set(s * (o.saree ? 0.235 : 0.215), 0.42, 0);
+      m.position.set(s * (o.saree ? 0.152 : 0.176), 0.345, 0);
       m.rotation.z = s * 0.15;
       tor.add(m);
       return m;
@@ -200,7 +300,7 @@ const Life = (() => {
       d = P.tor.worldToLocal(_a.copy(w)).sub(m.position),
       l = d.length();
     m.quaternion.setFromUnitVectors(DOWN, d.multiplyScalar(1 / (l || 1)));
-    m.scale.y = clamp(l / 0.58, 0.6, 1.5);
+    m.scale.y = clamp(l / 0.6, 0.6, 1.5);
   }
   const swing = (P, i, rx, rz = 0) => {
     const m = P.arm[i];
@@ -309,17 +409,19 @@ const Life = (() => {
       const L = new Heap();
       for (const k of [-1, 1]) {
         rod(L, [k * 0.09, 0.13, 0.02], [k * 0.15, 0.2, 0.4], 0.115, 0.1, '#3f7fb0');
-        rod(L, [k * 0.15, 0.2, 0.4], [k * 0.14, -0.12, 0.44], 0.1, 0.12, '#3f7fb0');
-        rod(L, [k * 0.14, -0.1, 0.44], [k * 0.14, -0.3, 0.44], 0.045, 0.04, '#8a5535');
-        L.box(0.1, 0.05, 0.24, '#6b4328', k * 0.14, -0.31, 0.5);
+        orbIn(L, 0.1, '#3f7fb0', k * 0.15, 0.2, 0.4);
+        rod(L, [k * 0.15, 0.2, 0.4], [k * 0.14, -0.14, 0.44], 0.1, 0.115, '#3f7fb0');
+        foot(L, k * 0.14, -0.33, 0.45, '#8a5535', '#6b4328', 0.24);
       }
-      for (const y of [0.02, -0.08]) L.box(0.46, 0.02, 0.24, '#f4e3b2', 0, y, 0.45);
+      for (const k of [-1, 1]) for (const y of [0.02, -0.08]) L.add(tube([[y - 0.012, 0.116, 0.116], [y + 0.012, 0.115, 0.115]], 18, 3), '#f4e3b2', k * 0.143, 0, 0.427);
       u.root.add(part(L));
       const N = new Heap();
       for (const k of [-1, 1]) {
         N.box(0.27, 0.36, 0.012, '#f6f1e2', k * 0.13, 0, Math.abs(0.03), 0, k * 0.22);
+        thin(N, () => {
         for (let i = 0; i < 5; i++) N.box(0.2, 0.012, 0.004, '#8c8578', k * 0.13, 0.02 - i * 0.035, 0.041, 0, k * 0.22);
         N.box(0.22, 0.045, 0.004, '#2a2440', k * 0.13, 0.12, 0.041, 0, k * 0.22);
+        });
       }
       N.box(0.1, 0.09, 0.004, '#c4452f', 0.13, 0.03, 0.044, 0, 0.22);
       const pp = (this.paper = part(N));
@@ -336,15 +438,16 @@ const Life = (() => {
       this.tea = tm;
       // two kids on the roof edge
       this.kids = [
-        ['#ffcf33', '#2b6f9c', '#8a5535'],
-        ['#ef5d6f', '#4d9a4f', '#a56b45'],
+        ['#ffcf33', '#2b6f9c', '#8f5b3a'],
+        ['#ef5d6f', '#4d9a4f', '#b0754c'],
       ].map(([top, low, skin], i) => {
-        const k = puppet({ top, low, skin, hip: 0.1, s: 0.86 }),
+        const k = puppet({ top, low, skin, hip: 0.1, s: 0.86, curly: i }),
           G = new Heap();
         for (const j of [-1, 1]) {
-          rod(G, [j * 0.09, 0, 0], [j * 0.1, 0.02, 0.3], 0.085, 0.075, low);
-          rod(G, [j * 0.1, 0.02, 0.3], [j * 0.1, -0.32, 0.34], 0.05, 0.042, skin);
-          G.box(0.09, 0.05, 0.2, '#2c2c38', j * 0.1, -0.35, 0.39);
+          rod(G, [j * 0.09, 0, 0], [j * 0.1, 0.02, 0.24], 0.092, 0.088, low);
+          rod(G, [j * 0.1, 0.02, 0.2], [j * 0.1, 0.02, 0.32], 0.055, 0.052, skin);
+          orbIn(G, 0.054, skin, j * 0.1, 0.015, 0.32);
+          foot(G, j * 0.1, -0.4, 0.33, skin, '#2c2c38', 0.4);
         }
         k.leg = part(G);
         k.leg.position.y = 0.1;
@@ -356,27 +459,42 @@ const Life = (() => {
       });
       this.perch(0);
       // aunty: used both at the window and in the chase
-      const a = (this.aunty = puppet({ skin: '#96603f', top: '#2f7f5b', saree: '#c2377c', gold: '#f7c23e', angry: 1, pin: 1 })),
+      const a = (this.aunty = puppet({ skin: '#a86d48', top: '#2f7f5b', saree: '#c2377c', gold: '#f7c23e', angry: 1, pin: 1 })),
         K = new Heap();
       {
-        const g = new THREE.CylinderGeometry(0.255, 0.37, 0.86, 18, 1);
-        K.add(g, '#c2377c', 0, 0.47, 0);
-        K.cyl(0.372, 0.385, 0.07, '#f7c23e', 0, 0.075, 0, 0, 0, 0, 18);
-        for (let i = -2; i < 3; i++) K.box(0.025, 0.74, 0.03, '#96245c', i * 0.055, 0.46, 0.31 - Math.abs(i) * 0.006, -0.13);
+        const pleat = (g) =>
+          mould(g, (v) => {
+            const az = Math.atan2(v.x, v.z),
+              d = 1 - v.y / 0.86,
+              f = Math.abs(az) < 0.62 ? 0.026 * Math.cos(az * 27) : 0.012 * Math.sin(az * 9);
+            const k = 1 + (f * bump(d, 0.05, 0.7)) / 0.3;
+            v.x *= k;
+            v.z *= k;
+          });
+        K.add(pleat(tube([[0.05, 0.345, 0.325], [0.2, 0.325, 0.3], [0.45, 0.28, 0.25], [0.68, 0.243, 0.21], [0.8, 0.222, 0.187], [0.88, 0.19, 0.16]], 60, 1, 1, 3)), '#c2377c', 0, 0, 0); // prettier-ignore
+        K.add(pleat(tube([[0.04, 0.361, 0.341], [0.085, 0.357, 0.336], [0.13, 0.35, 0.328]], 60, 1, 1, 2)), '#f7c23e', 0, 0, 0);
       }
       a.skirt = part(K);
       a.skirt.position.y = 0;
       a.root.add(a.skirt);
       const P = new Heap();
-      for (let i = 0; i < 4; i++) P.box(0.26 + 0.03 * i, 0.2, 0.03, '#c2377c', 0, -0.1 - i * 0.18, -0.02 - i * 0.03, 0.14 * i);
-      P.box(0.38, 0.06, 0.035, '#f7c23e', 0, -0.74, -0.13, 0.4);
+      const fall = (y0, y1, c, o, thick = 0.012) =>
+        P.add(
+          mould(new THREE.BoxGeometry(1, 1, thick, 14, 12, 1), (v) => {
+            const t = lerp(y0, y1, 0.5 - v.y), // 0 at the shoulder, 1 at the hem
+              x = v.x * lerp(0.17, 0.33, bump(t, 0, 0.6)) - 0.03 * t;
+            v.set(x, -t * 0.86 + 0.05, v.z + o - 0.05 * bump(t, 0, 0.25) - 0.17 * t * t + 0.016 * Math.sin(v.x * 17) * bump(t, 0.05, 0.8));
+          }),
+          c,
+        );
+      fall(0, 1, '#c2377c', 0);
+      fall(0.9, 1.01, '#f7c23e', 0, 0.026);
       a.pallu = part(P);
-      a.pallu.position.set(0.1, 0.46, -0.2);
+      a.pallu.position.set(0.085, 0.37, -0.1);
       a.tor.add(a.pallu);
       a.foot = [1, -1].map((k) => {
         const F = new Heap();
-        orbIn(F, 0.06, '#96603f', 0, 0.05, 0.03, 1, 0.8, 1.6);
-        F.box(0.11, 0.03, 0.25, '#6b3f7a', 0, 0.015, 0.03);
+        foot(F, 0, 0.01, -0.02, '#a86d48', '#6b3f7a', 0.3);
         const m = part(F, 0);
         m.position.x = k * 0.12;
         a.root.add(m);
@@ -419,29 +537,42 @@ const Life = (() => {
           B = new Heap(),
           K = new Heap(),
           T = new Heap();
-        orbIn(B, 0.13, c, 0, 0, 0, 0.92, 0.95, 2);
-        orbIn(B, 0.115, w, 0, -0.03, 0.12, 0.9, 0.9, 1.2);
-        rod(B, [0, 0.04, 0.2], [0, 0.17, 0.3], 0.075, 0.065, c);
-        B.add(new THREE.TorusGeometry(0.073, 0.014, 5, 12), '#c4452f', 0, 0.12, 0.265, -0.915);
-        bod.add(part(B));
-        orbIn(K, 0.1, c, 0, 0, 0, 0.95, 0.95, 1.05);
-        orbIn(K, 0.055, w, 0, -0.025, 0.11, 1, 0.8, 1.4);
-        orbIn(K, 0.022, '#1b1430', 0, -0.005, 0.185);
+        // deep chest, tucked belly, rump; a pale bib
+        soft(B, [[0, 0.02, -0.25, 0.082], [0, 0.015, -0.14, 0.104], [0, 0.02, 0, 0.1], [0, 0, 0.13, 0.124], [0, 0.03, 0.22, 0.1]], c, 18); // prettier-ignore
+        soft(B, [[0, 0.05, 0.18, 0.086], [0, 0.12, 0.265, 0.07], [0, 0.2, 0.325, 0.062]], c, 16);
+        soft(B, [[0, -0.045, 0.02, 0.066], [0, -0.045, 0.14, 0.092], [0, 0.03, 0.255, 0.07]], w, 16);
         for (const k of [-1, 1]) {
-          K.add(new THREE.ConeGeometry(0.042, 0.11, 6), '#8f5e33', k * 0.065, 0.1, -0.02, -0.2, 0, -k * 0.35);
-          orbIn(K, 0.016, '#1b1430', k * 0.045, 0.025, 0.09);
+          orbIn(B, 0.075, c, k * 0.055, -0.03, -0.19, 0.7, 1.25, 1);
+          orbIn(B, 0.062, c, k * 0.066, -0.02, 0.165, 0.7, 1.3, 1);
         }
+        B.add(new THREE.TorusGeometry(0.074, 0.013, 8, 22), '#c4452f', 0, 0.125, 0.268, -0.85);
+        bod.add(part(B));
+        orbIn(K, 0.092, c, 0, 0, 0, 0.98, 0.95, 1.02);
+        soft(K, [[0, -0.008, 0.05, 0.068], [0, -0.024, 0.12, 0.049], [0, -0.028, 0.175, 0.038]], c, 14);
+        soft(K, [[0, -0.034, 0.07, 0.05], [0, -0.042, 0.13, 0.042], [0, -0.041, 0.172, 0.033]], w, 14);
+        for (const k of [-1, 1]) {
+          // ears that stand up and fold over at the tip
+          K.add(mould(new THREE.ConeGeometry(0.045, 0.13, 12, 6), (v) => { v.z *= 0.45; if (v.y > 0.015) v.z += (v.y - 0.015) * 0.95; if (v.y > 0.03) v.y -= (v.y - 0.03) * 0.9; }), '#8f5e33', k * 0.06, 0.105, -0.025, -0.1, 0, -k * 0.32); // prettier-ignore
+        }
+        thin(K, () => {
+          orbIn(K, 0.02, '#1b1430', 0, -0.012, 0.208, 1.15, 0.85, 0.8, 12);
+          for (const k of [-1, 1]) {
+            orbIn(K, 0.0175, '#1b1430', k * 0.044, 0.022, 0.076, 1, 1.1, 0.7, 12);
+            orbIn(K, 0.005, '#ffffff', k * 0.044 + 0.005, 0.029, 0.088, 1, 1, 1, 6);
+            K.box(0.03, 0.007, 0.01, '#8f5e33', k * 0.045, 0.05, 0.074, 0, 0, -k * 0.25);
+          }
+        });
         const h = part(K);
         h.position.set(0, 0.23, 0.35);
         bod.add(h);
-        rod(T, [0, 0, 0], [0, 0.14, -0.1], 0.026, 0.022, c);
-        rod(T, [0, 0.14, -0.1], [0, 0.22, -0.03], 0.022, 0.014, w);
+        soft(T, [[0, 0, 0, 0.03], [0, 0.1, -0.09, 0.03], [0, 0.2, -0.08, 0.026], [0, 0.23, -0.01, 0.018]], c, 10);
+        soft(T, [[0, 0.215, -0.055, 0.0265], [0, 0.23, -0.01, 0.019]], w, 10);
         const tl = part(T);
-        tl.position.set(0, 0.06, -0.24);
+        tl.position.set(0, 0.06, -0.26);
         bod.add(tl);
         const G = new Heap();
-        rod(G, [0, 0, 0], [0, -0.28, 0], 0.032, 0.024, c);
-        orbIn(G, 0.034, w, 0, -0.29, 0.015, 1, 0.7, 1.4);
+        soft(G, [[0, 0.02, 0, 0.042], [0, -0.1, 0.006, 0.033], [0, -0.17, -0.012, 0.025], [0, -0.275, 0, 0.022]], c, 12);
+        soft(G, [[0, -0.245, 0, 0.0255], [0, -0.285, 0.012, 0.027], [0, -0.285, 0.035, 0.022]], w, 12);
         const l0 = part(G),
           leg = [
             [1, 1],
@@ -465,38 +596,52 @@ const Life = (() => {
           d = '#b98252',
           root = new THREE.Group(),
           B = new Heap();
-        orbIn(B, 0.42, c, 0, 0.42, -0.12, 0.92, 0.94, 1.85, 18);
-        orbIn(B, 0.3, d, 0.12, 0.6, -0.42, 1, 0.72, 1.3);
-        orbIn(B, 0.25, d, -0.2, 0.5, 0.12, 0.8, 0.8, 1);
-        orbIn(B, 0.22, c, 0, 0.8, 0.32, 0.8, 0.7, 1.1);
-        rod(B, [0, 0.52, 0.5], [0, 0.92, 0.86], 0.25, 0.16, c);
-        orbIn(B, 0.13, c, 0, 0.5, 0.72, 0.6, 1.3, 1);
+        // barrel, hump, the loose fold under the throat, legs folded beneath
+        soft(B, [[0, 0.44, -0.78, 0.25], [0, 0.46, -0.55, 0.37], [0, 0.43, -0.15, 0.42], [0, 0.44, 0.25, 0.36], [0, 0.5, 0.48, 0.25]], c, 26); // prettier-ignore
+        orbIn(B, 0.21, c, 0, 0.8, 0.26, 0.72, 0.86, 1.05);
+        soft(B, [[0, 0.52, 0.4, 0.29], [0, 0.72, 0.62, 0.215], [0, 0.93, 0.8, 0.155], [0, 1.0, 0.88, 0.13]], c, 20);
+        soft(B, [[0, 0.32, 0.5, 0.13, 0.5], [0, 0.42, 0.76, 0.13, 0.36], [0, 0.66, 0.9, 0.1, 0.36]], c, 14);
         for (const k of [-1, 1]) {
-          rod(B, [k * 0.24, 0.14, 0.42], [k * 0.27, 0.09, 0.86], 0.1, 0.075, c);
-          rod(B, [k * 0.27, 0.09, 0.86], [k * 0.2, 0.07, 0.6], 0.065, 0.055, c);
-          orbIn(B, 0.07, '#4a3a3a', k * 0.2, 0.07, 0.58);
-          orbIn(B, 0.2, c, k * 0.33, 0.22, -0.5, 0.75, 0.9, 1.6);
-          rod(B, [k * 0.4, 0.08, -0.35], [k * 0.38, 0.07, 0.02], 0.075, 0.055, c);
-          orbIn(B, 0.065, '#4a3a3a', k * 0.38, 0.07, 0.06);
+          soft(B, [[k * 0.2, 0.3, 0.36, 0.15], [k * 0.27, 0.14, 0.62, 0.1], [k * 0.27, 0.1, 0.9, 0.085]], c, 14);
+          soft(B, [[k * 0.27, 0.1, 0.9, 0.082], [k * 0.23, 0.075, 0.74, 0.062], [k * 0.19, 0.07, 0.6, 0.058]], c, 14);
+          soft(B, [[k * 0.19, 0.07, 0.62, 0.062], [k * 0.185, 0.068, 0.54, 0.066]], '#4a3a3a', 14);
+          soft(B, [[k * 0.26, 0.36, -0.62, 0.22], [k * 0.36, 0.22, -0.4, 0.17], [k * 0.4, 0.12, -0.18, 0.1]], c, 16);
+          soft(B, [[k * 0.4, 0.1, -0.2, 0.085], [k * 0.41, 0.075, -0.4, 0.062], [k * 0.39, 0.072, -0.56, 0.058]], c, 14);
+          soft(B, [[k * 0.39, 0.07, -0.54, 0.062], [k * 0.385, 0.068, -0.62, 0.064]], '#4a3a3a', 14);
         }
-        B.add(new THREE.TorusGeometry(0.225, 0.024, 6, 18), '#c4452f', 0, 0.74, 0.7, -0.835);
-        orbIn(B, 0.05, '#f7c23e', 0, 0.55, 0.86);
+        // brown patches are painted into the hide, so they follow its shape
+        {
+          const dc = COL(d),
+            cc = COL(c);
+          for (let i = 0; i < B.p.length; i += 3) {
+            const [x, y, z] = [B.p[i], B.p[i + 1], B.p[i + 2]];
+            if (Math.abs(B.c[i] - cc.r) > 0.001) continue;
+            for (const [a, b, e, r] of [[0.34, 0.66, -0.4, 0.27], [-0.34, 0.6, 0.0, 0.22], [-0.16, 0.76, -0.62, 0.2], [0.34, 0.36, 0.16, 0.14], [0, 0.98, 0.24, 0.13]]) // prettier-ignore
+              if (Math.hypot(x - a, y - b, z - e) < r * (1 + 0.16 * Math.sin(x * 31 + z * 23) * Math.sin(y * 27))) [B.c[i], B.c[i + 1], B.c[i + 2]] = [dc.r, dc.g, dc.b];
+          }
+        }
+        B.add(new THREE.TorusGeometry(0.2, 0.022, 8, 26), '#c4452f', 0, 0.76, 0.665, -0.86);
+        orbIn(B, 0.048, '#f7c23e', 0, 0.56, 0.84);
         root.add(part(B));
         const h = grp(root),
           K = new Heap();
         h.position.set(0, 1.02, 0.92);
-        orbIn(K, 0.155, c, 0, 0.03, 0.02, 1, 1.02, 1.1);
-        rod(K, [0, 0.02, 0.05], [0, -0.1, 0.32], 0.135, 0.1, c);
-        orbIn(K, 0.108, '#d9a08c', 0, -0.11, 0.35, 1.12, 0.8, 0.8);
+        soft(K, [[0, 0.05, -0.02, 0.145], [0, 0.03, 0.09, 0.14], [0, -0.05, 0.22, 0.112], [0, -0.1, 0.33, 0.098]], c, 20);
+        soft(K, [[0, -0.095, 0.31, 0.1, 1.08], [0, -0.115, 0.385, 0.088, 1.12]], '#d9a08c', 20);
+        orbIn(K, 0.075, d, 0, 0.13, 0.1, 1, 0.8, 0.8);
         for (const k of [-1, 1]) {
-          orbIn(K, 0.02, '#5a3030', k * 0.05, -0.08, 0.43);
-          orbIn(K, 0.034, '#ffffff', k * 0.118, 0.06, 0.12);
-          orbIn(K, 0.024, '#1b1430', k * 0.13, 0.055, 0.135);
-          K.box(0.02, 0.02, 0.085, d, k * 0.13, 0.09, 0.125, 0, 0, k * 0.2);
-          rod(K, [k * 0.08, 0.15, -0.02], [k * 0.17, 0.27, -0.02], 0.036, 0.026, '#2b6f9c');
-          rod(K, [k * 0.17, 0.27, -0.02], [k * 0.13, 0.41, 0.01], 0.026, 0.008, '#f7c23e');
+          soft(K, [[k * 0.075, 0.15, -0.02, 0.036], [k * 0.15, 0.22, -0.03, 0.032], [k * 0.18, 0.31, -0.01, 0.024]], '#2b6f9c', 12);
+          soft(K, [[k * 0.18, 0.3, -0.012, 0.0245], [k * 0.17, 0.37, 0.02, 0.016], [k * 0.14, 0.43, 0.05, 0.007]], '#f7c23e', 12);
         }
-        orbIn(K, 0.07, d, 0, 0.12, 0.1, 1, 1, 0.7);
+        thin(K, () => {
+          for (const k of [-1, 1]) {
+            orbIn(K, 0.017, '#5a3030', k * 0.05, -0.095, 0.462, 1, 0.75, 0.6, 12);
+            orbIn(K, 0.036, '#fffdf6', k * 0.112, 0.045, 0.125, 0.7, 0.95, 1, 16);
+            orbIn(K, 0.027, '#2a1712', k * 0.123, 0.042, 0.137, 0.7, 1, 1, 14);
+            orbIn(K, 0.007, '#ffffff', k * 0.14, 0.053, 0.15, 1, 1, 1, 6);
+            soft(K, [[k * 0.105, 0.085, 0.085, 0.012], [k * 0.13, 0.085, 0.125, 0.014], [k * 0.12, 0.068, 0.165, 0.01]], d, 8);
+          }
+        });
         h.add(part(K));
         const J = new Heap();
         orbIn(J, 0.088, '#e6c4ae', 0, 0, 0.05, 1, 0.5, 1.1);
@@ -513,7 +658,7 @@ const Life = (() => {
         e1.position.set(-0.13, 0.09, -0.03);
         h.add(e0, e1);
         const T = new Heap();
-        rod(T, [0, 0, 0], [0, -0.42, -0.1], 0.028, 0.02, c);
+        soft(T, [[0, 0, 0, 0.03], [0, -0.2, -0.08, 0.024], [0, -0.42, -0.1, 0.02]], c, 10);
         orbIn(T, 0.055, '#4a3a3a', 0, -0.48, -0.12, 0.8, 1.5, 0.8);
         const tl = part(T);
         tl.position.set(0, 0.66, -0.88);
@@ -745,6 +890,11 @@ const Life = (() => {
         H = innerHeight,
         done = [];
       if (!c) return;
+      // the score is never covered
+      if (this.pool.some((b) => b.t > 0)) {
+        const q = (this.card ||= document.querySelector('#score')).getBoundingClientRect();
+        if (q.width) done.push({ x: q.left, y: q.top, w: q.width, h: q.height });
+      }
       c.updateMatrixWorld();
       for (const b of this.pool) {
         if (b.t <= 0) continue;
@@ -896,6 +1046,15 @@ const Life = (() => {
       } else if (c.t > 1.95 && c.n === 1) {
         c.n = 2;
         this.snd.aunty('rant', c.w.s * 0.4);
+      }
+      if (c.t > 1.25 && !c.kid) {
+        c.kid = 1;
+        const K = this.kids[(R() * 2) | 0];
+        crown(K);
+        if (this.seen(K.at)) {
+          K.talk = 1.4;
+          this.say(this.pick('kGlass'), K.at, 1.8, 'kid');
+        }
       }
     }
     scoldOff() {
@@ -1215,7 +1374,9 @@ const Life = (() => {
     // the same people move to where they belong there
     place(world) {
       this.w = world;
-      this.nb = null;
+      if (this.nb || this.bl) this.nbr.root.visible = false;
+      if (this.nb) this.nb.P.root.visible = false;
+      this.nb = this.bl = null;
       const u = this.uncle.root,
         st = BOXES.find((b) => b.t === 'step' && b.x > 0);
       u.position.set(st.x + 0.02, st.h, st.z + 0.1);

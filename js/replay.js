@@ -368,10 +368,11 @@ const replay = (() => {
       snd.bat(e.q, e.edge, 0);
       world.puff(e.x, e.y, e.z, e.edge ? 3 : 5 + Math.round(e.q * 8), e.q > 0.8 ? 0xffe27a : 0xfff6df, 0.07, 2.4);
     } else if (e.k === 'ground') {
-      snd.ground(e.s, e.on, pan, far);
-      if (e.s > 1.2) world.puff(e.x, 0.05, e.z, 4, e.on === 'wet' ? 0xb9d3dc : 0xe3cfae, 0.08, 0.8);
+      const wet = e.on === 'wet' || e.on === 'slick' || e.on === 'puddle';
+      snd.ground(e.s, wet ? 'wet' : e.on, pan, far);
+      if (e.s > 1.2) world.puff(e.x, 0.05, e.z, 4, wet ? 0xb9d3dc : 0xe3cfae, 0.08, 0.8);
     } else if (e.k === 'wall') {
-      snd.wall(e.s, e.on, pan, far);
+      snd.wall(e.s, onTin(e) ? 'tin' : e.on, pan, far);
       if (e.s > 3) world.puff(e.x, e.y, e.z, 4, 0xfff0d0, 0.12, 0.9);
     } else if (e.k === 'stumps') {
       snd.stumps();

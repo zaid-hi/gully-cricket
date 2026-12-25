@@ -2,6 +2,7 @@
 function rooftop(H, B, r, still, frozen) {
   this.glass = []; // no windows up here
   const scene = this.s,
+    leaf = new GULLY.Leaves(),
     F = '"Baloo Thambi 2",sans-serif',
     CUT = -20,
     road = (z0, z1, h) => {
@@ -56,6 +57,8 @@ function rooftop(H, B, r, still, frozen) {
     H.box(3.6, 0.12, d + 0.24, WHITE, x, q.h - 0.06, z);
     H.box(0.06, 2, 1.2, '#fff3dc', -HALF + 0.01, 1, z + 2.1);
     H.box(0.08, 1.86, 1, '#8a3b2c', -HALF + 0.02, 0.93, z + 2.1);
+    for (const k of [-0.25, 0.25]) for (const y of [0.5, 1.3]) H.box(0.03, 0.62, 0.34, '#a34d38', -HALF + 0.07, y, z + 2.1 + k);
+    H.box(0.6, 0.07, 1.7, WHITE, -HALF + 0.24, 2.2, z + 2.1, 0, 0, -0.28);
     H.cyl(0.8, 0.8, 1.3, '#2c2c38', x - 0.3, q.h + 0.65, z - 1.7, 0, 0, 0, 16);
     H.cyl(0.3, 0.8, 0.3, '#2c2c38', x - 0.3, q.h + 1.4, z - 1.7, 0, 0, 0, 16);
     H.cyl(0.03, 0.03, 2.4, '#8d8a86', x + 0.4, q.h + 1.2, z + 2.6);
@@ -77,6 +80,36 @@ function rooftop(H, B, r, still, frozen) {
     }
     H.cyl(0.04, 0.04, 1, '#d9d2c4', HALF - 0.05, 0.5, q.z0 + 0.25, 0, 0, 0, 6);
   }
+  // the city: roofs a little lower than ours close by, taller further off
+  const P = ['#e9804f', '#7fb7d9', '#f2b134', '#a9cf8d', '#e58a8f', '#f0dcb4', '#b69bd0', '#2fa79b'],
+    house = (x, z, w, d, top, i, f = 1) => {
+      const h = top - D;
+      B.box(w, h, d, P[i % 8], x, D + h / 2, z);
+      B.box(w + 0.2, 0.3, d + 0.2, WHITE, x, top, z);
+      if (i % 3) {
+        const tx = x + w * 0.2,
+          tz = z + d * 0.15;
+        for (const a of [-0.45, 0.45]) for (const b of [-0.45, 0.45]) B.box(0.12, 0.8, 0.12, '#9a9088', tx + a, top + 0.8, tz + b);
+        B.add(GULLY.lathe([[0, 0], [0.68, 0], [0.7, 0.3], [0.67, 0.35], [0.7, 0.4], [0.7, 0.75], [0.67, 0.8], [0.7, 0.85], [0.66, 1.1], [0.3, 1.3], [0.26, 1.42], [0, 1.43]], 16), i % 2 ? '#2c2c38' : '#e3a62b', tx, top + 1.2, tz); // prettier-ignore
+      }
+      if (i % 4 === 1) B.box(w * 0.4, 2.4, d * 0.35, WHITE, x - w * 0.2, top + 1.2, z - d * 0.2);
+      B.box(w + 0.12, 0.5, d + 0.12, GULLY.mul(P[i % 8], 0.92), x, top + 0.3, z);
+      B.box(w + 0.24, 0.1, d + 0.24, WHITE, x, top + 0.58, z);
+      const sx = -Math.sign(x) * (w / 2 + 0.02),
+        side = Math.abs(x) > HALF + 5 && z > ENDZ - 6 && f > 0;
+      for (let k = 0; k < 3; k++)
+        for (let y = top - 1.7; y > top - 7; y -= 2.7) {
+          if ((i * 5 + k * 3 + ((y * 7) | 0)) % 6 === 0) continue;
+          const at = (dx, h, ww, c, o, yy, r = 0) =>
+            side ? B.box(dx, h, ww, c, x + sx + Math.sign(sx) * o, yy, z + (k - 1) * d * 0.29, 0, 0, r * -Math.sign(sx)) : B.box(ww, h, dx, c, x + (k - 1) * w * 0.29, yy, z + f * (d / 2 + 0.02 + o), r * f);
+          at(0.06, 1.42, 1.22, WHITE, 0, y);
+          at(0.08, 1.2, 1, '#36445f', 0, y);
+          at(0.1, 1.2, 0.05, WHITE, 0, y);
+          at(0.5, 0.07, 1.6, WHITE, 0.2, y + 0.86, 0.3);
+        }
+      if (side) B.box(0.14, 0.12, d + 0.04, WHITE, x + sx, top - 3.1, z);
+      else B.box(w + 0.04, 0.12, 0.14, WHITE, x, top - 3.1, z + (f * d) / 2);
+    };
   // walls beside and behind the batter
   for (const s of [-1, 1]) {
     const q = T.find((k) => k.s === s && k.z1 > 0),
@@ -84,23 +117,27 @@ function rooftop(H, B, r, still, frozen) {
       z = (BACKZ + 0.4 + q.z0) / 2;
     H.box(3, q.h, d + 0.4, '#2fa79b', s * (HALF + 1.5), q.h / 2, z);
     H.box(3.1, 0.14, d + 0.5, WHITE, s * (HALF + 1.5), q.h, z);
+    // the next house's back wall: skirting, a barred window, a vent, a pipe
+    const X = (k) => s * (HALF - k);
+    H.box(0.03, 0.5, d - 0.02, '#1f6f78', X(0), 0.25, (BACKZ + q.z0) / 2);
+    H.box(0.05, 0.05, d - 0.02, WHITE, X(0.005), 0.52, (BACKZ + q.z0) / 2);
+    GULLY.barred(H, X, s, { y: 1.55, z: s > 0 ? 0.6 : 1.4, w: 1.25, h: 1.05 }, s > 0 ? 1 : 0, { t: WHITE });
+    GULLY.jali(H, X, s, 1.75, s > 0 ? 3.4 : -0.9, 0.7, 0.5, WHITE);
+    H.cyl(0.05, 0.05, q.h - 0.2, '#d9d2c4', X(0.08), q.h / 2, 4.6, 0, 0, 0, 9);
   }
   H.box(HALF * 2 + 0.2, 2.6, 0.3, '#e4d5b2', 0, 1.3, BACKZ + 0.15);
   H.box(HALF * 2 + 0.4, 0.14, 0.42, RED, 0, 2.65, BACKZ + 0.15);
+  for (let i = 0; i < 5; i++)
+    house(-19 + i * 9.6, BACKZ + 9 + (i % 2) * 2.5, 9, 8.5, 2.6 + ((i * 3) % 4) * 0.8, i + 2, -1);
   // things standing about
   for (const b of BOXES)
     if (b.t === 'pots')
       for (let i = 0; i < 4; i++) {
         const z = b.z - b.d / 2 + 0.33 + i * 0.65;
-        H.cyl(0.23, 0.16, 0.3, RED, b.x, 0.15, z);
-        for (let k = 0; k < 4; k++)
-          H.add(
-            new THREE.IcosahedronGeometry(0.15, 0),
-            ['#3f9a4c', '#5ba34d', '#ef5d6f', '#4fae55'][(k + i) % 4],
-            b.x + Math.cos(k * 1.7) * 0.11,
-            0.4 + (k % 2) * 0.1,
-            z + Math.sin(k * 1.7) * 0.11,
-          );
+        GULLY.pot(H, b.x, z, 1, ['#3f9a4c', '#5ba34d'][i % 2], '#7dbb5a', i * 7 + 3);
+        if (i % 2)
+          for (let k = 0; k < 6; k++)
+            H.add(new THREE.SphereGeometry(0.035, 8, 6), i > 2 ? '#f7c23e' : '#ef5d6f', b.x + Math.cos(k * 2.4) * 0.15, 0.72 + 0.05 * (k % 3), z + Math.sin(k * 2.4) * 0.15);
       }
     else {
       H.box(b.w, b.h, b.d, '#c9b79a', b.x, b.h / 2, b.z);
@@ -125,8 +162,8 @@ function rooftop(H, B, r, still, frozen) {
     for (let i = 0; i < n; i++) {
       const l = i % 3 === 1 ? 1.45 : 1.15,
         zz = -d / 2 + (i + 0.5) * (d / n);
-      K.box(0.03, l, w, cs[(i + (q.s < 0 ? 3 : 0)) % 7], 0, -l / 2, zz);
-      K.box(0.034, 0.09, w, '#f7d23e', 0, -l + 0.1, zz);
+      const c = GULLY.cloth(w, l, i + (q.s < 0 ? 3 : 0)).rotateY(Math.PI / 2);
+      K.add(c, cs[(i + (q.s < 0 ? 3 : 0)) % 7], 0, -l / 2, zz);
     }
     const m = K.mesh();
     m.position.set(X, 2.2, z);
@@ -158,18 +195,6 @@ function rooftop(H, B, r, still, frozen) {
       }
     }
   }
-  // the city: roofs a little lower than ours close by, taller further off
-  const P = ['#e9804f', '#7fb7d9', '#f2b134', '#a9cf8d', '#e58a8f', '#f0dcb4', '#b69bd0', '#2fa79b'],
-    house = (x, z, w, d, top, i) => {
-      const h = top - D;
-      B.box(w, h, d, P[i % 8], x, D + h / 2, z);
-      B.box(w + 0.2, 0.3, d + 0.2, WHITE, x, top, z);
-      if (i % 3) B.cyl(0.7, 0.7, 1.2, i % 2 ? '#2c2c38' : '#e8b12f', x + w * 0.2, top + 0.7, z + d * 0.15, 0, 0, 0, 10);
-      if (i % 4 === 1) B.box(w * 0.4, 1.8, d * 0.35, WHITE, x - w * 0.2, top + 0.9, z - d * 0.2);
-      for (let k = 0; k < 3; k++)
-        for (let y = top - 2; y > top - 6; y -= 2.6)
-          B.box(0.06, 1.2, 1, '#3a3350', x - Math.sign(x) * (w / 2 + 0.02), y, z + (k - 1) * d * 0.28);
-    };
   for (const s of [-1, 1]) {
     for (let k = 0; k < 8; k++)
       house(s * (HALF + 10 + (k % 3) * 0.6), 4 - k * 9.4, 9, 8.8, -3.2 + r() * 2.6 - (k % 2), k + (s > 0 ? 3 : 0));
@@ -197,41 +222,34 @@ function rooftop(H, B, r, still, frozen) {
     [7, ENDZ - 5, 0.6],
     [-9, ENDZ - 6, -0.3],
   ]) {
-    B.cyl(0.13, 0.18, y - D, '#9a7656', x, (y + D) / 2, z, 0, 0, 0, 7);
-    for (let k = 0; k < 8; k++)
-      for (let j = 0; j < 3; j++) {
-        const a = (k / 8) * 6.283,
-          q = 0.5 + j * 0.7;
-        B.box(
-          0.8,
-          0.05,
-          0.4 - j * 0.08,
-          j % 2 ? '#3f9a4c' : '#4fae55',
-          x + Math.cos(a) * q,
-          y + 0.3 - j * j * 0.2,
-          z + Math.sin(a) * q,
-          0,
-          -a,
-          -0.15 - j * 0.3,
-        );
-      }
+    GULLY.palm(B, leaf, x, z, y - D + 0.6, 1.2, Math.round(x * 3 + z) + 200, D);
   }
+  for (const [x, z, h, w] of [
+    [-HALF - 4.8, -20, 4.2, 2.2],
+    [HALF + 4.6, -33, 4.6, 2.5],
+    [-2, ENDZ - 6.5, 4.8, 2.8],
+    [13, ENDZ - 8, 5.2, 3],
+    [-HALF - 5, -60, 5, 2.6],
+  ])
+    GULLY.tree(B, leaf, x, z, h, w, Math.round(z) + 90, undefined, D);
+  frozen(leaf.mesh());
   H.split([-14, -34]).forEach(still);
   still(B.mesh()).receiveShadow = false;
   {
     // words painted on the walls say the rule where it matters
     const Q = new Heap(),
       put = (w, h, x, y, z, ry, u) => Q.add(new THREE.PlaneGeometry(w, h), '#ffffff', x, y, z, 0, ry, 0, 1, 1, 1, 0, u);
-    put(9.4, 0.8, 0, 0.55, ENDZ + 0.02, 0, [0, 0.67, 1, 1]);
+    // twice, so whoever is fielding in the middle never hides it
+    for (const x of [-3.3, 3.3]) put(5.6, 0.62, x, 0.55, ENDZ + 0.02, 0, [0, 0.67, 1, 1]);
     for (const [s, z] of [
-      [-1, -9.5],
-      [1, -8.6],
+      [-1, -6.9],
+      [1, -7.0],
       [1, -28.6],
       [-1, -35.4],
     ])
       put(3.4, 0.56, s * (HALF - 0.02), 0.56, z, (-s * Math.PI) / 2, [0, 0.335, 0.62, 0.66]);
     // hoarding on a roof across the way
-    put(15, 5.2, 14, 4.4, ENDZ - 25, -0.12, [0, 0, 0.73, 0.33]);
+    put(15, 5.2, 11, 7.4, ENDZ - 25, -0.12, [0, 0, 0.73, 0.33]);
     const m = new THREE.Mesh(
       Q.geo(undefined, 1),
       toon(0xffffff, {

@@ -115,16 +115,36 @@ ${
   LITE
     ? ''
     : `  float a=texture2D(wNz,q*.055).r,b=texture2D(wNz,vec2(q.x*.31,q.y*.018+.37)).r;
-  k=1.+smoothstep(.53,.56,a)*.13-smoothstep(.52,.7,b)*.19;`
+  k=1.+smoothstep(.53,.56,a)*.13-smoothstep(.5,.68,b)*.24;`
 }
   k*=1.-.42*exp(-h*1.9)*step(-.3,wP.y);
   float u1=wLedge.x-wP.y,u2=wLedge.y-wP.y;
   k*=1.-.2*(u1>0.?exp(-u1*3.):0.)-.2*(u2>0.?exp(-u2*2.4):0.);
+${
+  LITE
+    ? ''
+    : `  float d=texture2D(wNz,vec2(q.x*.83,q.y*.035+.11)).r;
+  k*=1.-.62*smoothstep(.47,.74,d+.16*exp(-max(u2,0.)*1.5)-.05)*(u2>0.?exp(-u2*.75):0.)-.46*smoothstep(.49,.72,d)*(u1>0.?exp(-u1*1.4):0.);`
+}
   diffuseColor.rgb*=mix(1.,k,side);
 }`,
       );
   };
   return heapMat;
+};
+// cables and aerials: never thinner on screen than about a pixel, so they do not crawl and sparkle as the camera moves
+const wireM = () => {
+  const b = heapM(),
+    m = toon(0xffffff, { vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    b.onBeforeCompile(s);
+    s.vertexShader = s.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\ntransformed+=normalize(normal)*.00055*distance(cameraPosition,(modelMatrix*vec4(position,1.)).xyz);',
+    );
+  };
+  m.customProgramCacheKey = () => 'wire';
+  return m;
 };
 class Heap {
   constructor() {
@@ -177,8 +197,11 @@ class Heap {
         a = new Uint8Array(n * 4),
         w = new Float32Array(n * 4);
       this.b.forEach((b, i) => {
-        a[i * 4] = b;
-        w[i * 4] = 1;
+        const [p, q, k] = b.length ? b : [b, 0, 0];
+        a[i * 4] = p;
+        a[i * 4 + 1] = q;
+        w[i * 4] = 1 - k;
+        w[i * 4 + 1] = k;
       });
       g.setAttribute('skinIndex', new THREE.BufferAttribute(a, 4));
       g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
@@ -287,7 +310,15 @@ function roadTex(z0, z1, W, Hh) {
     gr.addColorStop(0.9, '#d9c5a6aa');
     gr.addColorStop(1, '#d9c5a600');
     g.fillStyle = gr;
-    g.fillRect(X(-1.1), Z(-18), 2.2 * sx, 19 * sz);
+    g.globalAlpha = 0.12;
+    for (let i = 0; i < 9; i++) {
+      const q = 1.45 - i * 0.085;
+      g.beginPath();
+      for (let z = 1; z >= -18; z -= 0.5) g.lineTo(X(-q + 0.09 * Math.sin(z * 1.7 + i) + 0.05 * Math.sin(z * 4.1)), Z(z));
+      for (let z = -18; z <= 1; z += 0.5) g.lineTo(X(q + 0.09 * Math.sin(z * 1.3 + i * 2) + 0.05 * Math.sin(z * 3.7)), Z(z));
+      g.fill();
+    }
+    g.globalAlpha = 1;
     const chalk = (x0, z0, x1, z1, lw = 10) => {
       for (let k = 0; k < 3; k++) {
         g.strokeStyle = 'rgba(255,252,240,' + (0.45 + 0.2 * r()) + ')';
@@ -317,18 +348,22 @@ function roadTex(z0, z1, W, Hh) {
         b = q.r * sz;
       if (q.t === 'slick' || q.t === 'puddle') continue; // drawn as real water
       if (q.t === 'wet') {
-        g.fillStyle = '#7d6c61cc';
-        g.beginPath();
-        for (let i = 0; i <= 20; i++) {
-          const t = (i / 20) * 6.283,
-            k = 0.86 + 0.16 * Math.sin(t * 3 + 1);
-          g.lineTo(x + Math.cos(t) * a * k, z + Math.sin(t) * b * k);
+        // a damp patch where somebody emptied a bucket: dark in the middle, drying from the edge in, a little run-off towards the drain
+        for (const [k, c] of [
+          [1.12, '#7d6c6130'],
+          [1, '#75645a4a'],
+          [0.86, '#6d5c5358'],
+          [0.62, '#66554e58'],
+        ]) {
+          g.fillStyle = c;
+          g.beginPath();
+          for (let i = 0; i <= 48; i++) {
+            const t = (i / 48) * 6.283,
+              w = k * (0.9 + 0.1 * Math.sin(t * 3 + 1) + 0.05 * Math.sin(t * 7 + k * 3) + 0.35 * Math.max(0, Math.cos(t - 0.35)) ** 14);
+            g.lineTo(x + Math.cos(t) * a * w, z + Math.sin(t) * b * w);
+          }
+          g.fill();
         }
-        g.fill();
-        g.fillStyle = '#a9c4cf88';
-        g.beginPath();
-        g.ellipse(x - a * 0.2, z - b * 0.2, a * 0.5, b * 0.3, 0.4, 0, 7);
-        g.fill();
       } else if (q.t === 'lid') {
         g.fillStyle = '#5d5a66';
         g.beginPath();
@@ -339,7 +374,14 @@ function roadTex(z0, z1, W, Hh) {
         g.stroke();
         g.lineWidth = 5 * px;
         g.strokeStyle = '#7d7a88';
-        for (let i = -3; i < 4; i++) {
+        if (PLACE.drop) {
+          // up on a roof it is a steel tank lid with a handle, not a street drain
+          g.beginPath();
+          g.ellipse(x, z, a * 0.84, b * 0.84, 0, 0, 7);
+          g.moveTo(x - a * 0.3, z);
+          g.lineTo(x + a * 0.3, z);
+          g.stroke();
+        } else for (let i = -3; i < 4; i++) {
           g.beginPath();
           g.moveTo(x + i * a * 0.24, z - b * 0.62);
           g.lineTo(x + i * a * 0.24, z + b * 0.62);
@@ -358,27 +400,26 @@ function roadTex(z0, z1, W, Hh) {
         const path = [],
           arm = (cx, cz, t, n, wd) => {
             for (let k = 0; k < n; k++) {
-              const u = t + (k % 2 ? 0.55 : -0.5) + (r() - 0.5) * 0.5,
-                l = 0.2 + r() * 0.09,
+              const u = t + (k % 2 ? 0.45 : -0.4) + (r() - 0.5) * 0.9,
+                l = 0.1 + r() * 0.08,
                 nx = cx + Math.cos(u) * l,
                 nz = cz + Math.sin(u) * l;
               if (Math.hypot(nx, nz) > 0.95) break;
               path.push([cx, cz, nx, nz, wd * (1 - (k / n) * 0.75)]);
               cx = nx;
               cz = nz;
-              if (k === 1 && wd > 6) arm(cx, cz, t + (r() < 0.5 ? 1 : -1) * 1.05, 3, wd * 0.6);
+              if (k % 3 === 1 && wd > 3) arm(cx, cz, t + (k % 2 ? 1 : -1) * 0.95, 3, wd * 0.6);
             }
           };
         for (const [t, n] of [
-          [0.5, 5],
-          [3.5, 5],
-          [2.1, 3],
+          [0.5, 9],
+          [3.7, 9],
         ])
-          arm(0, 0, t + r() * 0.3, n, 9);
+          arm(0, 0, t + r() * 0.3, n, 5.5);
         g.lineCap = 'round';
         for (const [col, o, k] of [
-          ['#efe0c8', 3, 1],
-          ['#54443f', 0, 1],
+          ['#efe0c8', 2.5, 1.2],
+          ['#6a574e', 0, 1],
         ]) {
           g.strokeStyle = col;
           for (const [x0, z0, x1, z1, wd] of path) {
@@ -448,62 +489,12 @@ function stump(bail) {
   if (!_st[k]) {
     const H = new Heap();
     if (bail) H.cyl(0.013, 0.013, 0.1, '#c7432e', 0, 0, 0, 0, 0, Math.PI / 2, 8);
-    else H.cyl(0.021, 0.021, 0.7, '#f0d9a4', 0, 0, 0).cyl(0.0225, 0.0225, 0.09, '#c7432e', 0, 0.2, 0);
+    else H.cyl(0.02, 0.021, 0.7, '#8d5a35', 0, 0, 0).cyl(0.0225, 0.0225, 0.05, '#fff3d6', 0, 0.23, 0); // dark wood, so the pale bat reads in front of it
     _st[k] = H.geo();
   }
   const m = new THREE.Mesh(_st[k], heapM());
   m.castShadow = true;
   return ink(m);
-}
-
-// Cartoon clouds as real shapes, so they stay sharp however far the camera zooms: flat bottoms, a warm underside, a slow drift.
-function cloudRing() {
-  const H = new Heap(),
-    r = rngOf(12),
-    c = new THREE.CircleGeometry(1, 28),
-    m = new THREE.Matrix4(),
-    v = V();
-  c.deleteAttribute('uv');
-  for (let i = 0; i < 13; i++) {
-    const a = (i / 13) * 6.283 + (r() - 0.5) * 0.3,
-      e = 0.17 + r() * 0.42,
-      s = 4 + r() * 5,
-      n = 4 + ((r() * 3) | 0),
-      puffs = Array.from({ length: n }, (_, j) => {
-        const k = (j + 0.5) / n;
-        return [(k - 0.5) * n * 1.05, 0.1 + Math.sin(k * 3.14) * 0.75, 0.75 + Math.sin(k * 3.14) * (0.45 + r() * 0.35)];
-      }),
-      at = V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(165);
-    m.lookAt(V(), at, V(0, 1, 0)).setPosition(at);
-    for (const [col, lift, z] of [
-      ['#ffdcb8', 0, 0],
-      ['#fffdf6', 0.34, 1],
-    ])
-      for (const [x, y, q] of puffs) {
-        const k = H.p.length / 3;
-        H.add(c, col);
-        for (let t = k; t < H.p.length / 3; t++) {
-          const top = lift ? 0.96 : 1;
-          v.set((x + H.p[t * 3] * q * top) * s, Math.max(y + H.p[t * 3 + 1] * q * top, lift) * s * 0.8, z).applyMatrix4(m);
-          H.p[t * 3] = v.x;
-          H.p[t * 3 + 1] = v.y;
-          H.p[t * 3 + 2] = v.z;
-        }
-      }
-  }
-  const o = new THREE.Mesh(
-    H.geo(),
-    new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      fog: false,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.94,
-      depthWrite: true,
-    }),
-  );
-  o.renderOrder = 4;
-  return o;
 }
 
 class World {
@@ -551,7 +542,7 @@ class World {
     );
     sky.renderOrder = 3;
     frozen(sky);
-    if (!A.sky) scene.add((this.clouds = cloudRing()));
+    if (!A.sky) scene.add((this.clouds = GULLY.clouds()));
     wear.ledge.value.set(...(A.ledge || (PLACE.id === 'terrace' ? [-9, -9] : [3.36, ROOF - 0.62])));
     (A.build || this.street).call(this, H, B, r, still, frozen);
     if (A.add) A.add.call(this, still, frozen);
@@ -577,7 +568,9 @@ class World {
   street(H, B, r, still, frozen) {
     const scene = this.s,
       A = this.art;
-    const CUT = -20,
+    const K = new Heap(), // cables: drawn, but too thin to throw a clean shadow
+      L = new GULLY.Leaves(),
+      CUT = -20,
       tw = LITE ? 768 : 1024,
       road = (z0, z1, h) => {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, z1 - z0), toon(0xffffff, { map: roadTex(z0, z1, tw, h) }));
@@ -596,10 +589,10 @@ class World {
     frozen(far);
     // houses
     const SIGNS = [
-      { s: -1, z: -12.9, y: 2.78, w: 2.6, h: 1.02 },
-      { s: 1, z: -24.2, y: 2.78, w: 2.6, h: 1.02 },
-      { s: 1, z: -13.1, y: 2.45, w: 2.3, h: 0.9 },
-      { s: -1, z: -32.4, y: 2.9, w: 2.9, h: 0.68 },
+      { s: -1, z: -12.75, y: 2.2, w: 2.3, h: 0.9 },
+      { s: 1, z: -24.2, y: 2.25, w: 2.4, h: 0.94 },
+      { s: 1, z: -13.1, y: 2.3, w: 2.1, h: 0.82 },
+      { s: -1, z: -32.3, y: 2.45, w: 2.4, h: 0.56 },
     ];
     const P = [
       ['#2fa79b', '#f4e3b2', '#c4452f'],
@@ -611,65 +604,7 @@ class World {
       ['#e9804f', '#ffe8bd', '#275c7a'],
       ['#b69bd0', '#fff2dc', '#c99a22'],
     ];
-    for (const s of [-1, 1]) {
-      let z = BACKZ + 0.4,
-        i = s < 0 ? 0 : 3;
-      while (z > ENDZ) {
-        let d = 6.5 + r() * 3.2;
-        if (z - d < ENDZ + 4) d = z - ENDZ + 0.5;
-        const c = P[i++ % P.length],
-          zc = z - d / 2,
-          X = (x) => s * (HALF + x);
-        H.box(6, ROOF - 0.5, d - 0.04, c[0], X(3), (ROOF - 0.5) / 2, zc);
-        H.box(0.08, 0.95, d - 0.04, c[2], X(-0.005), 0.475, zc);
-        H.box(0.2, 0.2, d, c[1], X(-0.02), 3.45, zc);
-        H.box(0.34, 0.16, d, c[1], X(-0.05), ROOF - 0.55, zc);
-        H.box(0.18, 0.62, d - 0.04, c[1], X(0.09), ROOF - 0.2, zc);
-        for (let k = 0.5; k < d - 0.3; k += 0.62) H.box(0.06, 0.3, 0.3, c[0], X(-0.02), ROOF - 0.2, z - k);
-        if (r() < 0.75) {
-          const tx = X(2.2 + r()),
-            tz = zc + (r() - 0.5) * d * 0.4;
-          H.cyl(0.75, 0.75, 1.2, r() < 0.5 ? '#2c2c38' : '#e8b12f', tx, ROOF + 0.6, tz);
-          H.cyl(0.35, 0.75, 0.3, r() < 0.5 ? '#2c2c38' : '#e8b12f', tx, ROOF + 1.35, tz);
-        }
-        if (r() < 0.6) H.box(2.2, 1.9, 2.4, c[1], X(4), ROOF + 0.6, zc);
-        {
-          const pz = [0.25, 0.9, 1.5, 2.1, 2.7]
-            .map((k) => z - k)
-            .find(
-              (q) =>
-                !WINDOWS.some((w) => w.s === s && Math.abs(w.z - q) < 1.15) &&
-                !SIGNS.some((g) => g.s === s && Math.abs(g.z - q) < g.w / 2 + 0.1) &&
-                !BOXES.some((b) => b.t === 'step' && Math.sign(b.x) === s && Math.abs(b.z - q) < 1),
-            );
-          if (pz) H.cyl(0.05, 0.05, ROOF - 0.6, '#d9d2c4', X(-0.09), ROOF / 2 - 0.3, pz, 0, 0, 0, 6);
-        }
-        z -= d;
-      }
-    }
-    // windows, with a pane that can break
-    WINDOWS.forEach((w, i) => {
-      const X = (x) => w.s * (HALF - x),
-        sh = ['#2b6f9c', '#b6432f', '#2f7f5b', '#7a4a86'][i % 4];
-      H.box(0.05, w.h + 0.2, w.w + 0.2, '#fff3dc', X(0.01), w.y, w.z);
-      H.box(0.05, w.h, w.w, '#2a2440', X(0.02), w.y, w.z);
-      H.box(0.5, 0.08, w.w + 0.5, '#efe3cb', X(0.24), w.y + w.h / 2 + 0.22, w.z);
-      H.box(0.14, 0.07, w.w + 0.3, '#efe3cb', X(0.07), w.y - w.h / 2 - 0.1, w.z);
-      for (const k of [-1, 1]) {
-        H.box(0.05, w.h, 0.42, sh, X(0.16), w.y, w.z + k * (w.w / 2 + 0.17), 0, k * w.s * 0.5, 0);
-      }
-      if (w.y > 3) {
-        H.box(0.18, 0.18, w.w, '#a34d2e', X(0.12), w.y - w.h / 2 - 0.2, w.z);
-        for (let k = 0; k < 5; k++)
-          H.add(
-            new THREE.IcosahedronGeometry(0.13, 0),
-            k % 2 ? '#4d9a4f' : '#ef5d6f',
-            X(0.14),
-            w.y - w.h / 2 - 0.04,
-            w.z - w.w / 2 + 0.15 + (k * w.w) / 5,
-          );
-      }
-    });
+    GULLY.build(H, r, K);
     // window glass: one draw for all panes; each entry still has .visible and .position
     {
       const tex = canvasTex(128, 128, (g) => {
@@ -733,21 +668,34 @@ class World {
     // doors with steps
     BOXES.filter((b) => b.t === 'step').forEach((b, i) => {
       const s = Math.sign(b.x),
-        c = ['#8a3b2c', '#1f6f78', '#6b3f7a'][i];
-      H.box(0.1, 2.3, 1.25, '#fff3dc', s * (HALF - 0.02), 1.45, b.z);
-      H.box(0.1, 2.12, 1.02, c, s * (HALF - 0.05), 1.4, b.z);
-      for (const k of [-0.25, 0.25])
-        for (const y of [0.95, 1.85]) H.box(0.03, 0.7, 0.36, '#ffffff', s * (HALF - 0.1), y, b.z + k * 1.0);
+        X = (d) => s * (HALF - d),
+        c = ['#8a3b2c', '#1f6f78', '#6b3f7a'][i],
+        dk = GULLY.mul(c, 0.72);
+      H.box(0.16, 2.42, 1.3, '#fff3dc', X(0.0), 1.5, b.z);
+      H.box(0.2, 0.1, 1.5, '#fff3dc', X(0.03), 2.74, b.z);
+      H.box(0.16, 2.16, 1.04, dk, X(0.02), 1.42, b.z);
+      for (const k of [-0.26, 0.26]) {
+        H.box(0.06, 2.12, 0.5, c, X(0.1), 1.42, b.z + k);
+        for (const [y, h] of [
+          [0.72, 0.5],
+          [1.4, 0.62],
+          [2.1, 0.5],
+        ]) {
+          H.box(0.02, h, 0.36, dk, X(0.132), y, b.z + k);
+          H.box(0.03, h - 0.1, 0.26, GULLY.mul(c, 1.14), X(0.137), y, b.z + k);
+        }
+        H.add(new THREE.TorusGeometry(0.045, 0.01, 5, 14), '#d9a93c', X(0.15), 1.42, b.z + k * 0.3, 0, Math.PI / 2);
+      }
       H.box(b.w, b.h, b.d, '#b5533c', b.x, b.h / 2, b.z);
-      H.box(b.w + 0.04, 0.05, b.d + 0.04, '#e8d9bd', b.x, b.h, b.z);
-      for (let k = 0; k < 7; k++)
-        H.add(
-          new THREE.SphereGeometry(0.07, 6, 5),
-          k % 2 ? '#f6a21e' : '#f7d23e',
-          s * (HALF - 0.12),
-          2.55 - Math.sin((k / 6) * 3.14) * 0.16,
-          b.z - 0.55 + (k * 1.1) / 6,
-        );
+      H.box(b.w + 0.05, 0.055, b.d + 0.05, '#e8d9bd', b.x, b.h, b.z);
+      // a string of mango leaves and marigolds over the door
+      for (let k = 0; k < 13; k++) {
+        const t = k / 12,
+          y = 2.66 - Math.sin(t * Math.PI) * 0.15,
+          z = b.z - 0.6 + t * 1.2;
+        if (k % 2) H.add(new THREE.SphereGeometry(0.052, 8, 6), k % 4 === 1 ? '#f6a21e' : '#f7d23e', X(0.13), y, z);
+        else H.add(new THREE.ConeGeometry(0.05, 0.2, 4), '#4d9a4f', X(0.13), y - 0.08, z, Math.PI, 0, 0, 0.35, 1, 1);
+      }
     });
     // scooters
     BOXES.filter((b) => b.t === 'scooter').forEach((b, i) => {
@@ -801,11 +749,7 @@ class World {
         H.box(0.3, 0.45, 0.2, '#b7b3a8', p.x, 1.8, p.z + 0.12);
       }
     });
-    const wire = (a, b, sag, c = '#2b2433', t = 0.013) => {
-      const m = a.clone().lerp(b, 0.5);
-      m.y -= sag;
-      H.add(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, m, b), 10, t, 4), c);
-    };
+    const wire = (a, b, sag, c, t) => GULLY.wire(K, a, b, sag, c, t);
     const [p1, p2] = POSTS.filter((p) => p.t === 'pole');
     for (let k = -1; k < 2; k++) {
       const a = V(p1.x + k * 0.5, 8.6, p1.z),
@@ -813,6 +757,15 @@ class World {
       wire(a, b, 0.9);
       wire(b, V(p1.x + 1 + k, 8.7, ENDZ - 1), 1.2);
       wire(a, V(p2.x - 1 + k, 8.7, BACKZ + 1.4), 1);
+    }
+    // the next poles along, standing outside the two end walls
+    for (const [x, z] of [
+      [p1.x + 1, ENDZ - 1],
+      [p2.x - 1, BACKZ + 1.4],
+    ]) {
+      B.cyl(0.1, 0.13, 9, '#8d8a86', x, 4.5, z);
+      B.box(2.4, 0.09, 0.09, '#6d5a4a', x, 8.55, z);
+      for (const k of [-1, 0, 1]) B.cyl(0.05, 0.05, 0.14, '#d7ece8', x + k, 8.67, z);
     }
     for (const [z, y] of [
       [-26, 6.1],
@@ -823,18 +776,9 @@ class World {
       for (let k = 0; k < 7; k++) {
         const x = (k - 3) * HALF * 0.255,
           yy = y - 0.175 * (1 - (x / HALF) ** 2) - 0.02;
-        H.box(
-          0.6 + 0.2 * (k % 2),
-          k % 3 ? 0.75 : 1.15,
-          0.03,
-          cs[(k + (z < -30 ? 2 : 0)) % 6],
-          x,
-          yy - (k % 3 ? 0.38 : 0.58),
-          z,
-          0.05,
-          0,
-          0,
-        );
+        const h = k % 3 ? 0.75 : 1.15;
+        H.add(GULLY.cloth(0.62 + 0.2 * (k % 2), h, k), cs[(k + (z < -30 ? 2 : 0)) % 6], x, yy - h / 2, z);
+        for (const q of [-0.4, 0.4]) H.box(0.02, 0.08, 0.03, '#c98a4b', x + q * (0.62 + 0.2 * (k % 2)), yy + 0.01, z);
       }
     }
     // end wall, gate behind the batter, neighbours beyond
@@ -848,61 +792,32 @@ class World {
       const x = -30 + i * 6.5 + r() * 2,
         h = 6 + r() * 7,
         z = ENDZ - 7 - r() * 8;
-      B.box(5.5, h, 5, P[i % 8][0], x, h / 2, z);
-      B.box(5.7, 0.3, 5.2, P[i % 8][1], x, h, z);
+      GULLY.block(B, x, z, h, 1, P[i % 8][0], P[i % 8][1], i);
     }
-    for (const [x, z, h] of [
-      [-HALF - 2.4, ENDZ - 4, 11],
-      [HALF + 3.3, ENDZ - 6, 13],
-      [2, ENDZ - 3.6, 12],
-      [-HALF - 3.8, -32, 12.5],
-      [HALF + 4.8, -15, 12],
-      [HALF + 4.3, -46, 11.5],
-    ]) {
-      let px = x,
-        py = 0;
-      for (let k = 0; k < 7; k++) {
-        B.cyl(0.13, 0.17, h / 7 + 0.1, '#9a7656', px, py + h / 14, z, 0, 0, -0.05, 7);
-        px += 0.08 * k * 0.35;
-        py += h / 7;
-      }
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * 6.283;
-        for (let j = 0; j < 4; j++) {
-          const d = 0.45 + j * 0.62,
-            y = py + 0.35 - j * j * 0.17;
-          B.box(
-            0.72,
-            0.05,
-            0.42 - j * 0.08,
-            j % 2 ? '#3f9a4c' : '#4fae55',
-            px + Math.cos(a) * d,
-            y,
-            z + Math.sin(a) * d,
-            0,
-            -a,
-            -0.12 - j * 0.24,
-          );
-        }
-      }
-      for (let k = 0; k < 4; k++)
-        B.add(new THREE.SphereGeometry(0.17, 6, 5), '#c08a3a', px + Math.cos(k * 1.6) * 0.25, py, z + Math.sin(k * 1.6) * 0.25);
-    }
-    for (const [x, z] of [
-      [-HALF - 2.8, -52],
-      [HALF + 2, -55],
+    // and behind the batter, seen while bowling
+    for (let i = 0; i < 6; i++) GULLY.block(B, -15 + i * 6.1, BACKZ + 7 + (i % 3) * 2.2, 5.4 + ((i * 37) % 5) * 0.9, -1, P[(i + 3) % 8][0], P[(i + 3) % 8][1], i + 20);
+    for (const [x, z, h, l, n] of [
+      [-HALF - 2.4, ENDZ - 4, 11.4, 1.7, 3],
+      [HALF + 3.3, ENDZ - 6, 13, 2.2, 7],
+      [2, ENDZ - 3.6, 12.2, 1.5, 11],
+      [-HALF - 3.8, -32, 12.6, 1.6, 5],
+      [HALF + 4.8, -15, 12.2, 1.3, 9],
+      [HALF + 4.3, -46, 11.8, 1.8, 14],
     ])
-      for (let k = 0; k < 9; k++)
-        B.add(
-          new THREE.IcosahedronGeometry(1.1 + r() * 0.6, 1),
-          k % 2 ? '#5aa552' : '#6fb85a',
-          x + (r() - 0.5) * 3.4,
-          8.3 + r() * 2.2,
-          z + (r() - 0.5) * 3,
-        );
-    if (A.shade) A.shade(H, B);
+      GULLY.palm(B, L, x, z, h, l, n);
+    GULLY.palm(B, L, -3.6, BACKZ + 3.6, 9.6, 1.4, 21);
+    GULLY.tree(B, L, 3.1, BACKZ + 4.2, 6.4, 2.4, 12);
+    GULLY.tree(B, L, -HALF - 3.6, -51.5, 9.4, 3.1, 6);
+    GULLY.tree(B, L, HALF + 2.6, ENDZ - 2.6, 8.6, 2.9, 8);
+    GULLY.tree(B, L, -3.4, ENDZ - 5, 7.4, 2.7, 4, ['#5a8a3c', '#74a548', '#9cbf5c']);
+    if (A.shade) A.shade(H, B, K, L);
     H.split([-14, -34]).forEach(still);
     still(B.mesh()).receiveShadow = false;
+    const cables = frozen(K.mesh());
+    cables.material = wireM();
+    cables.castShadow = false;
+    frozen(L.mesh());
+    frozen(GULLY.paint(A.signs));
     // painted signs
     {
       const Q = new Heap(),
@@ -1229,6 +1144,7 @@ class World {
       q = this.o2,
       m = this.m4;
     if (this.extra) this.extra(dt, t);
+    GULLY.sway.value = t % 1000;
     if (this.clouds) this.clouds.rotation.y = t * 0.0025;
     for (let i = 0; i < 4; i++) {
       const a = t * (0.16 + 0.03 * i) + i * 1.7,

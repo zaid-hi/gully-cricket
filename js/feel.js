@@ -346,7 +346,7 @@ const FEEL = (() => {
     batD.copy(k.d);
     batN.copy(k.n);
     // where the body stands for this line of the bat. Feet step across, they do not slide
-    const bx = shown.x - 0.6 - cb * 0.22;
+    const bx = shown.x - 0.53 - cb * 0.25;
     if (planted.x === null) planted.x = bx;
     if (!planted.up && Math.abs(bx - planted.x) > (on ? 9 : 0.07)) planted.up = 1e-4;
     if (planted.up) {
@@ -368,7 +368,7 @@ const FEEL = (() => {
     q.twist = m(4, -0.12 * set - 0.14 * lift);
     q.crouch = m(5, 0.1 + 0.05 * set + 0.02 * press) + 0.17 * low * (on ? 1 - 0.7 * step(st, 0.2, 0.42) : 1);
     q.lean = m(6, 0.22 + 0.03 * set) + 0.14 * low * (on ? 1 - step(st, 0.2, 0.42) : 1);
-    q.tilt = m(1, 0) * 0.6;
+    q.tilt = m(1, 0) * 0.6 - 0.12 * (1 - w); // front shoulder down, weight towards the bowler
     const F = q.feet;
     F[0].set(
       fx - 0.02 + m(7, 0) + (on ? (sw.steer || 0) * 0.07 * w : 0),
@@ -469,6 +469,8 @@ const FEEL = (() => {
     s.z = q.z;
     s.yaw = q.yaw;
     s.sp = 0;
+    q.grip = batD;
+    q.hold = free && tag === 'proud' ? 2 : 3;
     B.pose(q);
   }
   // between the wickets: bat in one hand, low in front, stretched out and slid over the line at the end
@@ -544,6 +546,8 @@ const FEEL = (() => {
     placeBat(tag === 'slide' ? 'run' : tag, dt);
     q.hands[1].copy(batH).addScaledVector(batD, 0.06);
     reach(q, 1);
+    q.grip = batD;
+    q.hold = 2;
     B.pose(q);
   }
 
@@ -1162,12 +1166,12 @@ const FEEL = (() => {
   // called once the ball has been placed for this frame
   function drawBall(m, dt) {
     // far up the street it is drawn a little bigger, so it can always be seen
-    const far = m.position.distanceTo(cam.position) * Math.tan((cam.fov * PI) / 360) * 0.0105,
+    const far = m.position.distanceTo(cam.position) * Math.tan((cam.fov * PI) / 360) * 0.0135,
       g =
         ball.phase === 'hit' && (ph === 'live' || pt < SIX)
-          ? clamp(far / R, 1, 4.2)
+          ? clamp(far / R, 1, 5.4)
           : ball.phase === 'bowl' && bats()
-            ? clamp((far / R) * 0.78, 1, 2.1)
+            ? clamp((far / R) * 0.66, 1, 2.1)
             : 1;
     m.scale.setScalar(lerp(m.scale.x, g, damp(12, dt)));
     if (ballOff.lengthSq() > 1e-6) {
@@ -1226,7 +1230,9 @@ const FEEL = (() => {
     }
     vt += dt;
     const up = clamp((-b.z - 6) / 34, 0, 1),
-      e = up * up * (3 - 2 * up);
+      // stay with the batter until the follow-through is done, and only then go after the ball
+      go = calm ? 1 : ease((vt - 0.38) / 0.62),
+      e = up * up * (3 - 2 * up) * go;
     if (ph === 'dead' && lastRes && !lastRes.out && lastRes.runs >= 6 && lastRes.how === 'over the wall' && pt > SIX) {
       // back to the batter, from low down, for a second
       const u = pt - SIX,
@@ -1241,10 +1247,10 @@ const FEEL = (() => {
       hot = ball.leg || ball.held > 0 || T;
     if (six && !calm) {
       // over the top: rise and drift after it, slowly at both ends, always short of the washing lines
-      const g = ease((vt - 0.25) / 2.4);
+      const g = ease((vt - 0.45) / 2.2);
       if (!ball.res) {
         cz = lerp(3.9, clamp(b.z + 24, -3, 3.9), g);
-        cy = 2.1 + 3.4 * ease((vt - 0.2) / 1.5);
+        cy = 2.1 + 3.4 * ease((vt - 0.42) / 1.4);
       }
       P.set(clamp(b.x * 0.2, -1, 1), cy, cz);
       L.set(b.x * 0.9, Math.max(1, b.y * 0.86), Math.min(b.z, -8));
@@ -1277,6 +1283,11 @@ const FEEL = (() => {
         L.lerp(_v.set(b.x * 0.5, 0.3, Math.min(b.z - 3.4, -1.5)), bk);
         f = lerp(f, 58, bk);
       }
+    }
+    if (go < 1 && !hot) {
+      L.lerp(_v.set(b.x * 0.3, six ? lerp(1, 2.5, ease(vt / 0.4)) : 0.95, -8), 1 - go);
+      f = lerp(six ? 58 : 52, f, go);
+      if (vt >= 0.2) k = Math.max(k, 5);
     }
     wantFov = f;
     if (!iBat() && !ball.cutBat) {

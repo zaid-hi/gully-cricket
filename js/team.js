@@ -40,7 +40,7 @@ const fin = (v, a, b) => (Number.isFinite(v) ? clamp(v, a, b) : null),
     del: (m) => num(m.d, 'tx', 'tz', 'pace', 'curl', 'spin', 'seed') && { d: cleanBall(m.d) },
     sw: (m) =>
       num(m.s, 'x', 'y', 't') && {
-        s: { x: clamp(m.s.x, -1.3, 1.3), y: clamp(m.s.y, 0, 1.8), t: clamp(m.s.t, 0, 9), loft: !!m.s.loft, steer: fin(m.s.steer, -1.3, 1.3) || 0 },
+        s: { x: clamp(m.s.x, -1.3, 1.3), y: clamp(m.s.y, 0, 1.8), t: clamp(m.s.t, 0, 9), loft: !!m.s.loft, steer: fin(m.s.steer, -1.3, 1.3) || 0, h: fin(m.s.h, 0, 0.1) || 0 },
       },
     meet: (m) => {
       const n = int(m.n, 0, STEPS);
@@ -1014,7 +1014,9 @@ class Team {
       c = P.chest.position,
       f = c.z > H.z ? -1 : 1;
     this.bat.visible = P.g.visible;
-    setBat(this.bat, { h: V(H.x, H.y, H.z), d: V(0, up ? 0.35 : -0.8, f * (up ? 1 : 0.5)).normalize(), n: V(1, 0, 0) });
+    const d = V(0, up ? 0.35 : -0.8, f * (up ? 1 : 0.5)).normalize();
+    setBat(this.bat, { h: V(H.x, H.y, H.z).addScaledVector(d, -0.08), d, n: V(1, 0, 0) });
+    P.clutch(1, d);
   }
   // everybody a replay has to remember, always six
   cast() {
@@ -1028,7 +1030,8 @@ class Team {
     for (const q of this.body) if (!P.includes(q)) q.g.visible = false;
     const H = P[1].arm[1][2].position;
     this.bat.visible = true;
-    setBat(this.bat, { h: V(H.x, H.y, H.z), d: V(0, -0.8, 0.5).normalize(), n: V(1, 0, 0) });
+    const d = V(0, -0.8, 0.5).normalize();
+    setBat(this.bat, { h: V(H.x, H.y, H.z).addScaledVector(d, -0.08), d, n: V(1, 0, 0) });
     for (const e of this.tags) e.hidden = true;
   }
   // both winners jump, both losers sulk
@@ -1043,8 +1046,8 @@ class Team {
     B[w].g.visible = B[l].g.visible = true;
     B[w].move(x, z, 0.3, 0, dt, {
       stand: 1,
-      hands: [V(x - 0.46, 1.64 + 0.1 * s, z + 0.06), V(x + 0.42, 1.64 - 0.1 * s, z + 0.06)],
-      elbow: [V(-1, -0.3, 0), V(1, -0.3, 0)],
+      hands: [V(x + 0.42, 1.64 - 0.1 * s, z + 0.06), V(x - 0.46, 1.64 + 0.1 * s, z + 0.06)],
+      elbow: [V(1, -0.3, 0), V(-1, -0.3, 0)],
       look: V(WX, 1.9, WZ + 3),
     });
     B[w].g.position.y = hop(5.3, 0.32, 1.1);
