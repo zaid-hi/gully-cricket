@@ -355,6 +355,31 @@ function blast(e) {
     s.r.set((h > 0.36 ? 1 : -1) * (6 + near * 12) * (s.bail ? 1.5 : 1), (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 9);
   });
 }
+// a run-out is seen from behind the stumps, with the runner coming in, from whichever side has nobody standing in the way
+function runOutCam(far) {
+  const s = far ? -1 : 1,
+    z = far ? -17 : 0,
+    all = T2 ? T2.cast() : [...batter, ...men],
+    l = V(-0.42, 0.75, z - s * 1.6);
+  let best = null,
+    room = -1;
+  for (const [x, y] of [[1.15, 0.62], [-1.5, 0.62], [0.5, 0.8], [1.9, 0.8], [0.8, 2]]) {
+    const p = V(x, y, z + s * 2.9);
+    let r = 9;
+    for (const m of all) {
+      if (!m.g.visible) continue;
+      const c = m.chest.position,
+        k = clamp(((c.x - p.x) * (l.x - p.x) + (c.z - p.z) * (l.z - p.z)) / ((l.x - p.x) ** 2 + (l.z - p.z) ** 2), 0, 0.55); // from the camera to just in front of the stumps
+      r = Math.min(r, Math.hypot(c.x - lerp(p.x, l.x, k), c.z - lerp(p.z, l.z, k)));
+    }
+    if (r > 0.9) return { p, l, t: 0, f: 46 };
+    if (r > room) {
+      room = r;
+      best = p;
+    }
+  }
+  return { p: best, l, t: 0, f: 46 };
+}
 function stepStumps(dt) {
   for (const L of [stumps, farS])
     for (const s of L)
@@ -845,6 +870,7 @@ function finish(res) {
   deadT = res.how === 'over the side' ? 3.6 : res.out ? 2.3 : big ? 2.4 : res.wide ? 1 : res.runs ? 1 : 0.8;
   if (replay.judge(res)) deadT = Math.min(deadT, 1.9);
   pt = 0;
+  if (ball && ball.runs && (big || res.out)) $('#tag').className = ''; // '1 run' next to FOUR! reads like a mistake
   if (res.out) {
     const T = {
       bowled: 'BOWLED!',
@@ -1770,17 +1796,18 @@ function events() {
       blast(e);
       slow = 1.15;
       shake = calm ? 0 : 0.6;
-      cut = e.far
-        ? { p: V(1.9, 0.8, -14.2), l: V(-0.1, 0.6, -17.2), t: 0, f: 44 }
-        : { p: V(1.75, 0.62, -2.5), l: V(0, 0.55, 0.3), t: 0, f: 42 };
+      cut = ball.thrown ? runOutCam(e.far) : { p: V(1.75, 0.62, -2.5), l: V(0, 0.55, 0.3), t: 0, f: 42 };
       world.puff(e.x, 0.3, e.far ? -17 : 0, 6, 0xe3cfae, 0.12, 1.4);
     } else if (e.k === 'over') goneOver(e);
     else if (e.k === 'bonus') {
       snd.coin();
       tag('Target! +4 runs');
     } else if (e.k === 'home') {
-      snd.run(ball.runs);
-      tag(ball.runs + (ball.runs === 1 ? ' run' : ' runs'));
+      // still running after a run-out or a four: that one does not count, so do not say it does
+      if (!ball.res) {
+        snd.run(ball.runs);
+        tag(ball.runs + (ball.runs === 1 ? ' run' : ' runs'));
+      }
     } else if (e.k === 'throw') snd.swish(false);
     else if (e.k === 'glass') {
       snd.glass(pan);
@@ -2049,7 +2076,8 @@ function view(dt) {
     P.set(shown.x * 0.22 + 0.16, 1.98, 3.75);
     L.set(0.1 + shown.x * 0.1, 0.98, -9);
     if (ph === 'live') wantFov = 45;
-    if (!cam.was || (T2 && cam.was !== 1 && cam.was !== 3)) k = 99;
+    // from up the street the camera cuts back: gliding would take it through the batter
+    if (!cam.was || (T2 && cam.was !== 1 && cam.was !== 3) || (cam.was === 3 && camP.z < 2.5)) k = 99;
   } else {
     const z = run && !run.rel ? clamp(run.t / run.len, 0, 1) : run ? 1 : 0,
       q = z * z * (3 - 2 * z);

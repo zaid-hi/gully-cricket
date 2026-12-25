@@ -247,7 +247,8 @@ const replay = (() => {
       } else {
         let e = td < 0 ? to : td;
         if (r.runs !== 4 && r.runs < 6 && !r.out) e = Math.min(e, tc + 1.7);
-        add(e - (long ? 1.7 : 1.05), e + (long ? 0.25 : 0.05), 0.88, 'follow');
+        if (r.how === 'over the wall') add(e - (long ? 1.7 : 1), e + 0.35, 0.9, 'six');
+        else add(e - (long ? 1.7 : 1.05), e + (long ? 0.25 : 0.05), 0.88, 'follow');
       }
     } else add(to - 2, to, 0.8, 'side');
     return S;
@@ -405,7 +406,7 @@ const replay = (() => {
       f = 46;
     } else if (S.cam === 'side') {
       const h = when(c, 'hit'),
-        q = h >= 0 && pl.t > h ? clamp((pl.t - h) * 3, 0, 0.6) : 0;
+        q = h >= 0 && pl.t > h ? clamp((pl.t - h) * 3, 0, 0.26) : 0; // the batter stays in the picture
       pA.set(2.85, 0.95, BATZ - 0.45 - up);
       pB.set(lerp(-0.1, clamp(b.x, -3, 1), q), lerp(0.78, clamp(b.y, 0.3, 4), q), lerp(BATZ - 0.15, Math.max(b.z, -9), q));
       f = 40;
@@ -413,6 +414,11 @@ const replay = (() => {
       const w = WINDOWS[c.ev.find((e) => e.k === 'glass').w];
       pA.set(w.s * (HALF - 3.7), w.y > 3 ? w.y - 1.1 : 1.25, w.z + 3.1 - up * 3);
       pB.set(w.s * HALF, w.y + 0.1, w.z);
+      f = 46;
+    } else if (S.cam === 'six') {
+      // from the road, looking up: the street, the wall and the ball going over it
+      pA.set(clamp(b.x * 0.3, -1.5, 1.5) + 0.4, 1.6, clamp(b.z + 17, ENDZ + 19, 3.6));
+      pB.set(b.x * 0.75, Math.max(1.2, b.y * 0.62), Math.max(b.z, ENDZ));
       f = 46;
     } else {
       pA.set(clamp(b.x * 0.6, -3.5, 3.5) + 0.5, clamp(b.y * 0.8 + 1, 0.8, 13), Math.min(b.z + 4.2, 3.6));
@@ -492,7 +498,8 @@ const replay = (() => {
     ghost.visible = false;
     ballM.visible = blob.visible = trail.visible = true;
     ballM.position.copy(p1);
-    ballM.scale.setScalar(1); // live play squashes it and enlarges it far away
+    // live play squashes it and enlarges it far away
+    ballM.scale.setScalar(pl.S[pl.i].cam === 'six' ? clamp((p1.distanceTo(cam.position) * 0.008) / 0.036, 1, 5) : 1);
     ballM.matrixAutoUpdate = true;
     if (pl.d) ballM.rotateX(-pl.d * 38);
     blob.position.set(p1.x, 0.012, p1.z);

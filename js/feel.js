@@ -1233,6 +1233,42 @@ const FEEL = (() => {
   }
 
   // ---------- the camera after a hit ----------
+  // turn the camera no more than needed to hold the ball and the runner, and widen it if they are too far apart
+  const eyeM = new THREE.Matrix4(),
+    eyeI = new THREE.Matrix4(),
+    UP = V(0, 1, 0);
+  function both(P, L, f, b) {
+    const more = cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0, // main.js widens an upright phone by this much
+      far = P.distanceTo(L),
+      top = 0.8,
+      low = cam.aspect < 1 && touch ? 0.5 : 0.8; // clear of the RUN button
+    for (let i = 0; i < 4; i++) {
+      eyeM.lookAt(P, L, UP).setPosition(P);
+      eyeI.copy(eyeM).invert();
+      let x0 = 9,
+        x1 = -9,
+        y0 = 9,
+        y1 = -9;
+      for (let j = 0; j < 3; j++) {
+        if (j) _v.set(LANE + (j - 1.5) * 0.7, j === 1 ? 0.15 : 1.75, ball.runZ);
+        else _v.set(b.x, b.y, b.z);
+        _v.applyMatrix4(eyeI);
+        const w = Math.max(0.3, -_v.z);
+        x0 = Math.min(x0, _v.x / w);
+        x1 = Math.max(x1, _v.x / w);
+        y0 = Math.min(y0, _v.y / w);
+        y1 = Math.max(y1, _v.y / w);
+      }
+      const need = Math.max((y1 - y0) / (top + low), (x1 - x0) / 2 / 0.84 / cam.aspect);
+      f = Math.max(f, Math.min((Math.atan(need) * 360) / PI, 84) - more);
+      const t = Math.tan(((f + more) * PI) / 360),
+        tx = t * cam.aspect * 0.84,
+        turn = (a, z, m, n) => (z - a > m + n ? (a + z + m - n) / 2 : z > n ? z - n : a < -m ? a + m : 0);
+      // straight ahead moves by this much of the picture
+      L.set(turn(x0, x1, tx, tx), turn(y0, y1, t * low, t * top), -1).multiplyScalar(far).applyMatrix4(eyeM);
+    }
+    return f;
+  }
   let vt = 0,
     lead = V(),
     cz = 3.9,
@@ -1260,12 +1296,15 @@ const FEEL = (() => {
     if (ph === 'dead' && lastRes && !lastRes.out && lastRes.runs >= 6 && lastRes.how === 'over the wall' && pt > SIX) {
       // back to the batter, from low down, for a second
       const u = pt - SIX,
-        x = BS.x;
-      P.set(x + 1.25, 0.72, -4.4 - (calm ? 0 : u * 0.18));
-      L.set(x + 0.1, 1.42, -1.2);
+        x = BS.x,
+        ran = ball.leg || ball.runs, // then they are somewhere down the pitch, not at the crease
+        way = ran ? Math.sign(Math.cos(BS.yaw)) || 1 : -1,
+        z = ran ? BS.z : -1.05;
+      P.set(x + 1.25, 0.72, z + way * (3.35 + (calm ? 0 : u * 0.18)));
+      L.set(x + 0.1, 1.42, z + way * 0.15);
       wantFov = 42;
       star++;
-      return star === 1 ? 99 : 9;
+      return star === 1 || ball.leg ? 99 : 9;
     }
     const T = ball.thrown,
       hot = ball.leg || ball.held > 0 || T;
@@ -1303,9 +1342,11 @@ const FEEL = (() => {
       const bk = step(b.z, -6, -1);
       rim = lerp(0.74, 0.92, bk);
       if (bk > 0) {
-        P.y = lerp(P.y, 8.6, bk);
-        P.z = lerp(P.z, 5.3, bk);
-        L.lerp(_v.set(b.x * 0.4, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
+        // above the wall behind the stumps and level with the ball, so the street stays upright
+        P.x = lerp(P.x, clamp(b.x * 0.35, -1.5, 1.5), bk);
+        P.y = lerp(P.y, 10.4, bk);
+        P.z = lerp(P.z, 7, bk);
+        L.lerp(_v.set(P.x * 0.8, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
         f = lerp(f, 60, bk);
       }
     }
@@ -1313,6 +1354,11 @@ const FEEL = (() => {
       L.lerp(_v.set(b.x * 0.3, six ? lerp(1, 2.5, ease(vt / 0.4)) : 0.95, -8), 1 - go);
       f = lerp(six ? 58 : 52, f, go);
       if (vt >= 0.2) k = Math.max(k, 5);
+    }
+    // a run is on: whoever is running stays in the picture too
+    if ((ball.leg || ball.runs) && !ball.res) {
+      f = both(P, L, f, b);
+      rim = Math.max(rim, 0.88);
     }
     wantFov = f;
     if (!iBat() && !ball.cutBat) {
