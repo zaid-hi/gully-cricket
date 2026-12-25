@@ -211,6 +211,8 @@ function roadTex(z0, z1, W, Hh) {
       g.strokeRect(0, Z(z), 0.32 * sx, 0.65 * sz);
       g.strokeRect(w - 0.32 * sx, Z(z), 0.32 * sx, 0.65 * sz);
     }
+    const A = ART[PLACE.id] || {};
+    if (A.floor) A.floor(g, w, h, X, Z, px, sx, sz, r);
     // worn pitch
     const gr = g.createLinearGradient(0, Z(-17), 0, Z(0));
     gr.addColorStop(0, '#d9c5a600');
@@ -246,6 +248,7 @@ function roadTex(z0, z1, W, Hh) {
         z = Z(q.z),
         a = q.r * sx,
         b = q.r * sz;
+      if (q.t === 'slick' || q.t === 'puddle') continue; // drawn as real water
       if (q.t === 'wet') {
         g.fillStyle = '#7d6c61cc';
         g.beginPath();
@@ -316,6 +319,7 @@ function roadTex(z0, z1, W, Hh) {
         g.stroke();
         g.restore();
       }
+    if (A.road) A.road(g, w, h, X, Z, px, sx, sz);
   });
 }
 const sign = (lines, bg, fg) => (g, w, h) => {
@@ -351,6 +355,8 @@ function stump(bail) {
 class World {
   constructor(scene) {
     this.s = scene;
+    const had = new Set(scene.children),
+      A = (this.art = ART[PLACE.id] || {}); // looks that differ by place, in placeart.js
     const H = new Heap(),
       B = new Heap(),
       r = rngOf(21),
@@ -368,8 +374,8 @@ class World {
         scene.add(m);
         return m;
       };
-    scene.background = COL(0x8fd0ea);
-    scene.fog = new THREE.Fog(0xbfe3ea, 55, 150);
+    scene.background = COL(A.bg ?? 0x8fd0ea);
+    scene.fog = new THREE.Fog(...(A.fog || [0xbfe3ea, 55, 150]));
     // sky
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(180, 24, 12),
@@ -377,6 +383,7 @@ class World {
         side: THREE.BackSide,
         fog: false,
         map: canvasTex(1024, 512, (g, w, h) => {
+          if (A.sky) return A.sky(g, w, h);
           const k = g.createLinearGradient(0, 0, 0, h);
           k.addColorStop(0, '#3f9fd8');
           k.addColorStop(0.36, '#86cfe9');
@@ -402,6 +409,30 @@ class World {
     );
     sky.renderOrder = 3;
     frozen(sky);
+    (A.build || this.street).call(this, H, B, r, still, frozen);
+    if (A.add) A.add.call(this, still, frozen);
+    this.common(A);
+    this.own = scene.children.filter((o) => !had.has(o));
+  }
+  // take the whole place out again, giving back everything it put on the graphics card
+  dispose() {
+    for (const o of this.own) {
+      this.s.remove(o);
+      o.traverse((m) => {
+        if (m.geometry && !_st.includes(m.geometry)) m.geometry.dispose();
+        if (m.isInstancedMesh || m.isLight) m.dispose();
+        for (const q of m.material ? [].concat(m.material) : [])
+          if (q !== heapMat && q !== INK) {
+            if (q.map) q.map.dispose();
+            q.dispose();
+          }
+      });
+    }
+    this.own = [];
+  }
+  street(H, B, r, still, frozen) {
+    const scene = this.s,
+      A = this.art;
     const CUT = -20,
       tw = LITE ? 768 : 1024,
       road = (z0, z1, h) => {
@@ -725,6 +756,7 @@ class World {
           8.3 + r() * 2.2,
           z + (r() - 0.5) * 3,
         );
+    if (A.shade) A.shade(H, B);
     H.split([-14, -34]).forEach(still);
     still(B.mesh()).receiveShadow = false;
     // painted signs
@@ -824,7 +856,7 @@ class World {
       );
       const m = new THREE.Mesh(
         Q.geo(undefined, 1),
-        toon(0xffffff, {
+        toon(A.signs ?? 0xffffff, {
           transparent: true,
           depthWrite: false,
           polygonOffset: true,
@@ -845,8 +877,21 @@ class World {
       m.receiveShadow = true;
       frozen(m);
     }
+  }
+  common(art) {
+    const scene = this.s;
+    {
+      // something to look at behind the batter while you bowl
+      const w = HALF * 2,
+        m = plane(w, 2.6, canvasTex(LITE ? 1024 : 2048, Math.round(((LITE ? 1024 : 2048) * 2.6) / w), ART.backWall(PLACE.id)));
+      m.position.set(0, 1.3, BACKZ - 0.012);
+      m.rotation.y = Math.PI;
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
+      scene.add(m);
+    }
     // light
-    scene.add(new THREE.HemisphereLight(0xdff2ff, 0xd9a878, 1.55));
+    scene.add((this.hemi = new THREE.HemisphereLight(...(art.hemi || [0xdff2ff, 0xd9a878, 1.55]))));
     const D = V(16, 27, 13).normalize(),
       mid = V(0, 0, (ENDZ + BACKZ) / 2),
       ax = V()
@@ -884,7 +929,7 @@ class World {
       scene.add(L, L.target);
       return L;
     };
-    const sun = (this.sun = light(0xffe2b0, 2.7, ROOF, LITE ? 640 : 1024, LITE ? 2560 : 4096)),
+    const sun = (this.sun = light(...(art.sun || [0xffe2b0, 2.7]), PLACE.hi ?? ROOF, LITE ? 640 : 1024, LITE ? 2560 : 4096)),
       mov = (this.mov = light(0, 0, 2.4, LITE ? 384 : 512, LITE ? 1536 : 2048));
     sun.shadow.autoUpdate = false;
     this.bake();
@@ -933,6 +978,7 @@ class World {
       w.translate(0.25, 0, 0);
       this.crowB = I(b, 4);
       this.crowW = I(w, 8);
+      this.crowB.visible = this.crowW.visible = art.crows !== false;
     }
     // broken glass and dust are made now and reused, so nothing new is built when the ball hits
     this.N = 60;
@@ -1034,6 +1080,7 @@ class World {
     const o = this.o,
       q = this.o2,
       m = this.m4;
+    if (this.extra) this.extra(dt, t);
     for (let i = 0; i < 4; i++) {
       const a = t * (0.16 + 0.03 * i) + i * 1.7,
         R1 = 11 + i * 4,

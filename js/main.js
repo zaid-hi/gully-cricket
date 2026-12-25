@@ -58,6 +58,7 @@ const net = new Net({
 
 // ---------- scene ----------
 function build() {
+  usePlace(PLACES[PlacePick.next()]);
   world = new World(scene);
   const K = [
     { shirt: 0xe2503f, num: 7, pant: 0x2b3a67 },
@@ -71,6 +72,7 @@ function build() {
     { shirt: 0x4d9a4f, num: 3, skin: 0xa56b45, cap: 0xc7432e },
   ].map((o) => new Person(scene, o));
   life = new Life(scene, world, snd);
+  life.place(world);
   bat = makeBat();
   bat.scale.set(1.5, 1, 1.15);
   scene.add(bat);
@@ -92,6 +94,7 @@ function build() {
   );
   ballM.castShadow = true;
   scene.add(ballM);
+  ballLook();
   blob = new THREE.Mesh(
     new THREE.CircleGeometry(0.075, 20),
     new THREE.MeshBasicMaterial({ color: 0x2a1c30, transparent: true, opacity: 0.5, depthWrite: false }),
@@ -206,6 +209,104 @@ function build() {
     }),
   );
   scene.add(bonusM);
+}
+// ---------- places ----------
+const placeSnd = new PlaceSound(snd);
+let halo = null;
+// at night the ball is lit from inside and has a soft glow round it
+function ballLook() {
+  const on = !!world.art.glow,
+    m = ballM.material;
+  if (!on && !halo) return;
+  m.emissiveMap = on ? m.map : null;
+  m.emissive.set(on ? 0xffffff : 0);
+  m.emissiveIntensity = 0.75;
+  m.needsUpdate = true;
+  if (!halo) {
+    halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        color: 0xd9ee4a,
+        opacity: 0.5,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        map: canvasTex(64, 64, (g) => {
+          const k = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+          k.addColorStop(0, '#fffc');
+          k.addColorStop(1, '#fff0');
+          g.fillStyle = k;
+          g.fillRect(0, 0, 64, 64);
+        }),
+      }),
+    );
+    halo.scale.setScalar(0.36);
+    ballM.add(halo);
+  }
+  halo.visible = on;
+}
+// swap the place being played: the old one is thrown away before the new one is built
+function goPlace(id) {
+  if (!world || PLACE.id === id) return;
+  world.dispose();
+  usePlace(PLACES[id]);
+  world = new World(scene);
+  life.place(world);
+  ballLook();
+  for (const m of men) m.at = null;
+  gfx.warm(scene, cam, world);
+}
+function wishPlace(k) {
+  placeWish = k === 'any' ? 'any' : placeOk(k);
+  save('gullyPlace', placeWish);
+  PlacePick.show();
+  menuRule();
+  snd.start();
+  snd.click();
+  // the menu shows the place you picked, once the button has had a chance to light up
+  if (ph === 'menu' && placeWish !== 'any') setTimeout(() => ph === 'menu' && placeWish === k && goPlace(k), 40);
+}
+const menuRule = () => ($('#mrule').textContent = PLACES[placeWish === 'any' ? 'street' : placeWish].rule);
+function placeTick() {
+  placeSnd.tick(PLACE.id);
+  if (world.cut > 0) lightsOut = true;
+  if (lightsOut && (ph !== 'wait' || !(world.cut > 0))) {
+    // back on, and always before the ball is
+    lightsOut = false;
+    world.cut = 0;
+    placeSnd.cut(true);
+  }
+}
+let lightsOut = false;
+// the ball has gone over a low wall: look down after it if it went over the side
+function goneOver(e) {
+  if (!e.s || e.top || ball.phase !== 'hit') return;
+  const v = ball.b.v;
+  let x = e.x,
+    y = e.y,
+    z = e.z,
+    vx = v.x,
+    vy = v.y,
+    vz = v.z;
+  while (y > PLACE.drop) {
+    vy -= 9.8 / 60;
+    x += vx / 60;
+    y += vy / 60;
+    z += vz / 60;
+    if (Math.abs(x) > HALF + 3.6 && x * vx > 0) {
+      vx *= -0.15;
+      vz *= 0.25;
+    }
+  }
+  life.below(x + e.s * 0.55, z - 0.45);
+  cut = { p: V(e.s * (HALF + 1.1), PLACE.drop + 2.5, z + 4.8), l: V(x, PLACE.drop + 2.1, z), t: -0.3, f: 48, low: 1 };
+}
+function landedBelow() {
+  ball.fell = true;
+  if (ball.low > 0) return;
+  placeSnd.crash();
+  if (life.bl) life.belowHit(FALL.side[(Math.random() * FALL.side.length) | 0]);
+  else if (ball.b.p.z < ENDZ)
+    life.say(FALL.front[(Math.random() * FALL.front.length) | 0], V(clamp(ball.b.p.x, -3, 3), 1.3, ENDZ), 2, 'uncle');
 }
 function resetStumps() {
   for (const s of [...stumps, ...farS]) {
@@ -371,13 +472,16 @@ function onReady() {
 const newSeed = () => (Math.random() * 1e9) | 0;
 function hostToss() {
   const s = newSeed();
+  const p = PlacePick.next();
   series.roll(best);
   const c = series.call ?? 1 - (tossN % 2);
-  send({ k: 'cfg', o: overs, s, c, ...series.wire() });
+  send({ k: 'cfg', o: overs, s, c, p, ...series.wire() });
   series.call = c;
-  startToss(overs, s);
+  startToss(overs, s, p);
 }
-function startToss(o, seed = newSeed()) {
+function startToss(o, seed = newSeed(), place = PlacePick.next()) {
+  goPlace(place);
+  $('#rule').textContent = PLACE.name + ': ' + PLACE.rule;
   awards.reset();
   talk.clear();
   trialUsed = [0, 0];
@@ -502,7 +606,7 @@ function nextInns() {
   G1.inn++;
   G1.inns.push({ r: 0, w: 0, b: 0, log: [] });
   const t = iBat() ? 'You bat' : 'You bowl';
-  banner(t, G1.inn > 1 ? 'Tied! One ball each' : G1.inn % 2 ? `${G1.inns[G1.inn - 1].r + 1} to win` : '', 0);
+  banner(t, G1.inn > 1 ? 'Tied! One ball each' : G1.inn % 2 ? `${G1.inns[G1.inn - 1].r + 1} to win` : PLACE.rule, 0);
   newBall(1.9);
 }
 function newBall(wait = 0) {
@@ -540,10 +644,17 @@ function newBall(wait = 0) {
     bonusM.visible = true;
     bonusM.position.set(q.s * (HALF - 0.07), q.y, q.z);
     bonusM.rotation.y = (-q.s * Math.PI) / 2;
+    bonusM.scale.setScalar(q.r / 0.8);
     if (env.cow) life.setCow(env.cow.z, env.cow.x);
     else life.hideCow();
   }
-  if (ballNo > 1 && life.between()) pt = Math.min(pt, -1.5);
+  if (PLACE.id === 'night' && ballNo > 2 && rngOf(G1.seed + ballNo * 71)() < 0.1) {
+    // a power cut, both players see the same one, over before the next ball
+    pt = Math.min(pt, -2.2);
+    world.cut = 1.7;
+    placeSnd.cut();
+    banner('Power cut!', '', 0);
+  } else if (ballNo > 1 && life.between()) pt = Math.min(pt, -1.5);
   if (solo && iBat()) {
     const k = Object.keys(FIELDS);
     field = k[Math.floor((ballNo + tossN) / 3) % 3];
@@ -647,7 +758,7 @@ function finish(res) {
   awards.ball(batSide(), res);
   const big = res.how === 'over the wall' || res.how === 'boundary',
     mine = iBat();
-  deadT = res.out ? 2.9 : big ? 2.6 : res.wide ? 1.4 : res.runs ? 1.5 : 1.1;
+  deadT = res.how === 'over the side' ? 3.9 : res.out ? 2.9 : big ? 2.6 : res.wide ? 1.4 : res.runs ? 1.5 : 1.1;
   if (replay.judge(res)) deadT = Math.min(deadT, 1.9);
   pt = 0;
   if (res.out) {
@@ -667,6 +778,10 @@ function finish(res) {
           ? 'Ball is on the roof'
           : res.how === 'broke a window'
             ? 'Aunty is coming!'
+            : res.how === 'over the side'
+              ? ball.low > 0
+                ? 'Nobody can climb up there'
+                : 'Ball is gone, lost in the street'
             : res.how === 'run out' && res.runs
               ? `${res.runs} ${res.runs === 1 ? 'run' : 'runs'} counted`
               : '',
@@ -838,6 +953,9 @@ function gameOver() {
   }
   $('#again').textContent = series.next;
   $('#again').disabled = false;
+  show('#move', solo || net.isHost);
+  show('#places2', false);
+  placeBtn();
   document.body.classList.remove('aim', 'bowl', 'bat', 'running');
   $('#need').hidden = true;
   startWin(w, mine, series.n > 1 && series.done);
@@ -1059,7 +1177,7 @@ function onMsg(m) {
     ask = foeAsk = false;
     series.take(m);
     series.call = m.c === 0 ? 0 : 1;
-    startToss([1, 2, 5].includes(m.o) ? m.o : 2, m.s | 0);
+    startToss([1, 2, 5].includes(m.o) ? m.o : 2, m.s | 0, placeOk(m.p));
   } else if (m.k === 'call' && toss && toss.caller !== me && (m.c === 'H' || m.c === 'T')) call2(m.c);
   else if (m.k === 'res' && toss && !net.isHost) flip(m.r === 'H' ? 'H' : 'T');
   else if (m.k === 'pick' && toss && toss.win !== me) {
@@ -1441,11 +1559,15 @@ function events() {
       }
       hitAt = performance.now();
     } else if (e.k === 'ground') {
-      snd.ground(e.s, e.t, pan, far);
-      if (e.s > 1.2) world.puff(e.x, 0.05, e.z, e.s > 4 ? 5 : 3, e.t === 'wet' ? 0xb9d3dc : 0xe3cfae, 0.08, 0.8);
+      const wet = e.t === 'wet' || e.t === 'slick' || e.t === 'puddle';
+      snd.ground(e.s, wet ? 'wet' : e.t, pan, far);
+      if (ball.lost && !ball.fell) landedBelow();
+      if (e.t === 'puddle' && e.s > 1) world.puff(e.x, 0.05, e.z, 9, 0xd5e6ee, 0.1, 2.2);
+      if (e.s > 1.2) world.puff(e.x, e.y + 0.02, e.z, e.s > 4 ? 5 : 3, wet ? 0xb9d3dc : 0xe3cfae, 0.08, 0.8);
     } else if (e.k === 'roof') snd.wall(7, 'drum', pan, far);
     else if (e.k === 'wall') {
-      snd.wall(e.s, e.t, pan, far);
+      snd.wall(e.s, onTin(e) ? 'tin' : e.t, pan, far);
+      if (e.t === 'cloth') for (const m of world.wash) if (m.s * e.x > 0) m.kick = 0.35;
       if (e.t === 'cow') {
         life.cowHit();
         tag('Moo');
@@ -1460,7 +1582,8 @@ function events() {
         ? { p: V(1.9, 0.8, -14.2), l: V(-0.1, 0.6, -17.2), t: 0, f: 44 }
         : { p: V(1.75, 0.62, -2.5), l: V(0, 0.55, 0.3), t: 0, f: 42 };
       world.puff(e.x, 0.3, e.far ? -17 : 0, 6, 0xe3cfae, 0.12, 1.4);
-    } else if (e.k === 'bonus') {
+    } else if (e.k === 'over') goneOver(e);
+    else if (e.k === 'bonus') {
       snd.coin();
       tag('Target! Runs doubled');
     } else if (e.k === 'home') {
@@ -1579,6 +1702,7 @@ function frame(dt, now) {
   } else scale = duelScale();
   const sg = (keys.a || keys.arrowleft ? -1 : 0) + (keys.d || keys.arrowright ? 1 : 0);
   steer += (sg - steer) * damp(22, dt);
+  placeTick();
   if (ph === 'toss') tossTick(dt);
   if (ph === 'wait' && pt >= 0 && (solo || (foeRdy >= ballNo && myRdy === ballNo))) {
     ph = 'aim';
@@ -1867,6 +1991,12 @@ function view(dt) {
     k = z ? 9 : 5;
     if (cam.was !== 2) k = 99;
   }
+  // the look down into the lane is below the roof, so come back with a cut, not a glide through the building
+  if (cut && cut.low && cut.t > 0) cam.low = 1;
+  else if (cam.low) {
+    cam.low = 0;
+    k = 99;
+  }
   cam.was = G1 ? (cut && cut.t > 0 ? 3 : ball && ball.phase === 'hit' ? 3 : iBat() ? 1 : 2) : 0;
   const d = damp(k, dt);
   if (k > 90) {
@@ -1881,7 +2011,7 @@ function view(dt) {
   shake *= Math.exp(-9 * dt);
   wide *= Math.exp(-7 * dt);
   cam.position.copy(camP);
-  cam.position.y = Math.max(0.35, cam.position.y);
+  cam.position.y = Math.max(cam.low ? -99 : 0.35, cam.position.y);
   const T = performance.now() / 1000;
   cam.position.x += Math.sin(T * 71) * shake * 0.05;
   cam.position.y += Math.sin(T * 83 + 1) * shake * 0.05;
@@ -1926,9 +2056,11 @@ function draw(dt, now) {
       ballM.quaternion.premultiply(rq);
     }
   } else ballM.position.copy(hold);
-  blob.position.set(ballM.position.x, 0.012, ballM.position.z);
-  blob.scale.setScalar(1 + ballM.position.y * 0.22);
-  blob.material.opacity = 0.55 / (1 + ballM.position.y * 0.5);
+  const low = S && ball.lost ? ball.low : 0,
+    up = ballM.position.y - low;
+  blob.position.set(ballM.position.x, low + 0.012, ballM.position.z);
+  blob.scale.setScalar(1 + up * 0.22);
+  blob.material.opacity = 0.55 / (1 + up * 0.5);
   // streak behind the ball
   const T = trail.p,
     q = ballM.position;
@@ -2034,6 +2166,27 @@ for (const q of ['#sr1', '#sr2'])
       for (const b of document.querySelectorAll('#sr1 button,#sr2 button')) b.setAttribute('aria-pressed', +b.dataset.v === v);
     },
   );
+{
+  const w = store('gullyPlace', 'street');
+  placeWish = w === 'any' ? 'any' : placeOk(w);
+  menuRule();
+  PlacePick.make($('#places'), wishPlace);
+  PlacePick.make($('#places2'), (k) => {
+    wishPlace(k);
+    show('#places2', false);
+    placeBtn();
+  });
+}
+// result card: the host, or a solo player, can move the next match somewhere else
+function placeBtn() {
+  const name = placeWish === 'any' ? 'Surprise me' : PLACES[placeWish].name;
+  $('#move').textContent = $('#places2').hidden ? 'Change place (' + name + ')' : 'Where next?';
+}
+$('#move').onclick = () => {
+  snd.click();
+  show('#places2', $('#places2').hidden);
+  placeBtn();
+};
 $('#nm').value = store('gullyName', '');
 const myName = () => {
   const n = cleanName($('#nm').value, 'Player');
@@ -2188,7 +2341,9 @@ Promise.race([document.fonts.load('800 40px "Baloo Thambi 2"', 'Aதே'), new P
         },
         ren,
         cam,
-        world,
+        get world() {
+          return world;
+        },
         net,
         snd,
         series,
@@ -2202,6 +2357,12 @@ Promise.race([document.fonts.load('800 40px "Baloo Thambi 2"', 'Aதே'), new P
           return life;
         },
         doRun,
+        goPlace,
+        wishPlace,
+        get place() {
+          return PLACE;
+        },
+        placeSnd,
         envOf,
         botRun,
         get s() {

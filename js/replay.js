@@ -16,8 +16,9 @@ const replay = (() => {
       'run out': 'RUN OUT!',
       'on the roof': 'ON THE ROOF!',
       'broke a window': 'WINDOW SMASHED!',
+      'over the side': 'OVER THE SIDE!',
     },
-    RANK = { 'broke a window': 80, bowled: 70, 'played on': 68, 'run out': 64, caught: 58, 'on the roof': 56 };
+    RANK = { 'broke a window': 80, 'over the side': 75, bowled: 70, 'played on': 68, 'run out': 64, caught: 58, 'on the roof': 56 };
   let P = null, // the five players
     wide_ = 0,
     A = null,

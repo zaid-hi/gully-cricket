@@ -9,13 +9,15 @@ const R = 0.036,
   BLADEW = 0.099,
   BLADEL = 0.29,
   BATMID = 0.58,
-  HALF = 5.2,
+  TWIN = 0.115;
+// sizes of the place being played; usePlace() at the end of this file changes them
+let HALF = 5.2,
   ROOF = 7.6,
   ENDZ = -58,
   BACKZ = 5.6,
   ENDH = 4.8,
-  TWIN = 0.115,
-  HEADY = 1.75;
+  HEADY = 1.75,
+  PLACE = null;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v),
   lerp = (a, b, k) => a + (b - a) * k,
   rad = Math.PI / 180;
@@ -108,7 +110,7 @@ function envOf(seed, inn, over) {
   const r = rngOf(seed + inn * 977 + over * 131);
   r();
   const b = SPOTS[Math.floor(r() * SPOTS.length)],
-    cow = r() < 0.4 ? { x: (r() < 0.5 ? -1 : 1) * (1.4 + r() * 1.9), z: -20 - r() * 20, r: 0.62, h: 1.05 } : null;
+    cow = r() < 0.4 && PLACE.cow !== false ? { x: (r() < 0.5 ? -1 : 1) * (1.4 + r() * 1.9), z: -20 - r() * 20, r: 0.62, h: 1.05 } : null;
   return { bonus: b, cow };
 }
 
@@ -413,8 +415,9 @@ class Ball {
     const b = this.b,
       p = b.p,
       v = b.v;
-    if (p.y >= R) return;
-    p.y = R;
+    const low = this.lost ? this.low : 0; // over a parapet, the ground is the street below
+    if (p.y >= low + R) return;
+    p.y = low + R;
     let nx = 0,
       nz = 0,
       e = clamp(0.73 - 0.013 * -v.y, 0.45, 0.7),
@@ -429,6 +432,12 @@ class Ball {
         } else if (t === 'wet') {
           e *= 0.62;
           mu = 0.12;
+        } else if (t === 'slick') {
+          e *= 0.5;
+          mu = 0.05;
+        } else if (t === 'puddle') {
+          e *= 0.4;
+          mu = 0.3;
         } else {
           e = Math.min(0.86, e * 1.17);
           mu = 0.3;
@@ -439,6 +448,10 @@ class Ball {
       if (this.phase === 'bowl' && !this.pitched && this.d.kick) e = Math.min(1.1, e * this.d.kick);
       const ny = Math.sqrt(1 - nx * nx - nz * nz);
       const s = bounce(b, nx, ny, nz, e, mu);
+      if (t === 'puddle') {
+        v.x *= 0.45;
+        v.z *= 0.45;
+      }
       b.sw = 0;
       this.bounced++;
       if (!this.pitched && this.phase === 'bowl') this.pitched = { x: p.x, z: p.z };
@@ -447,7 +460,7 @@ class Ball {
       v.y = 0;
       b.sw = 0;
       const s = Math.hypot(v.x, v.z),
-        k = Math.max(0, 1 - ((t === 'wet' ? 5 : 2.5) * DT) / Math.max(s, 0.01));
+        k = Math.max(0, 1 - ((t === 'wet' ? 5 : t === 'puddle' ? 22 : 2.5) * DT) / Math.max(s, 0.01));
       v.x *= k;
       v.z *= k;
       b.w.x = v.z / R;
@@ -465,8 +478,26 @@ class Ball {
     const b = this.b,
       p = b.p,
       v = b.v;
+    if (this.lost) {
+      // falling between houses: it bumps into the one across the lane
+      if (this.low < 0 && Math.abs(p.x) > HALF + 3.6 && p.x * v.x > 0 && p.z > ENDZ) {
+        v.x *= -0.15;
+        v.z *= 0.25;
+      }
+      return;
+    }
     for (const s of [-1, 1])
       if (p.x * s > HALF - R) {
+        const g = PLACE.side && PLACE.side(s, p.z); // a low side: {h, t, e} here, or the plain wall
+        if (g && p.y > g.h) {
+          if (p.x * s > HALF + 0.25) {
+            this.lost = true;
+            this.low = g.top ? g.h : PLACE.drop;
+            this.say('over', { s, top: !!g.top });
+            if (this.phase === 'hit') this.end({ out: true, runs: 0, how: 'over the side' });
+          }
+          continue;
+        }
         if (p.y > ROOF) {
           if (p.x * s > HALF + 0.8 && !this.res) {
             this.say('roof');
@@ -498,7 +529,7 @@ class Ball {
             this.dbl = true;
             this.say('bonus');
           }
-          this.wall(-s, 0, 0.62, 0.4, 'wall');
+          this.wall(-s, 0, g ? g.e : 0.62, 0.4, g ? g.t : 'wall');
         }
       }
     if (p.z < ENDZ + R) {
@@ -508,6 +539,12 @@ class Ball {
             ? { runs: 6, how: 'over the wall' }
             : { runs: this.bounced || this.touch ? Math.max(4, this.runs) : 6, how: 'boundary' },
         );
+      if (PLACE.side && p.y >= ENDH) {
+        this.lost = true;
+        this.low = PLACE.drop;
+        this.say('over', { s: 0 });
+        return;
+      }
       if (p.y < ENDH) {
         p.z = ENDZ + R;
         this.wall(0, 1, 0.55, 0.4, 'wall');
@@ -656,7 +693,8 @@ class Ball {
       const dx = f.go.x - f.x,
         dz = f.go.z - f.z,
         d = Math.hypot(dx, dz),
-        top = this.after < 0.24 || f.wait > 0.15 ? 0 : 4.7;
+        dim = PLACE.dark && f.z < PLACE.dark ? 0.68 : 1, // the unlit end: they see it late
+        top = this.after < 0.24 || f.wait > 0.15 ? 0 : 4.7 * dim;
       f.run += clamp((d > 0.1 ? top : 0) - f.run, -22 * DT, 15 * DT);
       if (d > 0.03) {
         const m = Math.min(d, f.run * DT);
@@ -675,12 +713,12 @@ class Ball {
         f.wait = 0.5;
         f.dive = r > 0.5 ? 0.5 : 0.0;
         if (fly && this.ask) {
-          this.cup = { f, ch, s, t: 0, x: p.x, y: p.y, z: p.z, v: { ...v }, own: this.rnd() < ch * 0.4 };
+          this.cup = { f, ch: ch * dim, s, t: 0, x: p.x, y: p.y, z: p.z, v: { ...v }, own: this.rnd() < ch * dim * 0.4 };
           this.say('cup', { s });
           v.x = v.y = v.z = 0;
           return;
         }
-        if (this.rnd() < ch) {
+        if (this.rnd() < ch * dim) {
           f.has = true;
           this.holder = f;
           this.say(fly ? 'catch' : 'gather', { s });
@@ -897,5 +935,39 @@ function botBall(lv) {
     seed: (Math.random() * 2 ** 31) | 0,
   };
 }
+// ---------- places ----------
+// everything that differs between places. A place only lists what it changes; the rest is the street's
+const STREET = {
+  id: 'street',
+  half: HALF,
+  roof: ROOF,
+  end: ENDZ,
+  back: BACKZ,
+  endh: ENDH,
+  patch: [...PATCH],
+  windows: [...WINDOWS],
+  boxes: [...BOXES],
+  posts: [...POSTS],
+  spots: [...SPOTS],
+  fields: { ...FIELDS },
+};
+function usePlace(p) {
+  PLACE = { ...STREET, ...p };
+  HALF = PLACE.half;
+  ROOF = PLACE.roof;
+  ENDZ = PLACE.end;
+  BACKZ = PLACE.back;
+  ENDH = PLACE.endh;
+  for (const [a, b] of [
+    [PATCH, PLACE.patch],
+    [WINDOWS, PLACE.windows],
+    [BOXES, PLACE.boxes],
+    [POSTS, PLACE.posts],
+    [SPOTS, PLACE.spots],
+  ])
+    a.splice(0, a.length, ...b);
+  Object.assign(FIELDS, PLACE.fields);
+}
+usePlace(STREET);
 if (typeof module !== 'undefined')
-  module.exports = { bladeAt, botRun, envOf, Ball, delivery, contact, foresee, botSwing, botBall, FIELDS, BATZ, TC, DT, clamp, lerp, gauss, RUNT, FARZ, NEARZ };
+  module.exports = { usePlace, STREET, bladeAt, botRun, envOf, Ball, delivery, contact, foresee, botSwing, botBall, FIELDS, BATZ, TC, DT, clamp, lerp, gauss, RUNT, FARZ, NEARZ };

@@ -333,6 +333,7 @@ const Life = (() => {
       const tm = part(T, 0);
       tm.position.set(st.x - 0.08, st.h + 0.07, st.z + 0.52);
       s.add(tm);
+      this.tea = tm;
       // two kids on the roof edge
       this.kids = [
         ['#ffcf33', '#2b6f9c', '#8a5535'],
@@ -388,7 +389,9 @@ const Life = (() => {
     }
     perch(k) {
       this.pk = k;
-      const A = k
+      const A = PLACE.perch
+        ? PLACE.perch
+        : k
         ? [
             [-2.7, ENDH + 0.14, ENDZ - 0.16, 0],
             [-1.75, ENDH + 0.14, ENDZ - 0.16, 0.1],
@@ -666,6 +669,7 @@ const Life = (() => {
         m.position.set(x - l.s * 0.04, 2.27, l.z);
         this.s.add(m);
         m.o = 0;
+        m.frame = d;
         return m;
       });
     }
@@ -1207,12 +1211,69 @@ const Life = (() => {
       this.hush();
     }
 
+    // ---------- another place ----------
+    // the same people move to where they belong there
+    place(world) {
+      this.w = world;
+      this.nb = null;
+      const u = this.uncle.root,
+        st = BOXES.find((b) => b.t === 'step' && b.x > 0);
+      u.position.set(st.x + 0.02, st.h, st.z + 0.1);
+      this.tea.position.set(st.x - 0.08, st.h + 0.07, st.z + 0.52);
+      for (const g of this.gate) g.visible = g.frame.visible = !PLACE.side;
+      this.perch(this.pk);
+    }
+    // terrace: somebody in the lane below when the ball comes down
+    below(x, z) {
+      this.bl = { t: 0, hit: 0, x, z };
+      const P = this.nbr;
+      P.root.visible = true;
+      P.root.position.set(x, PLACE.drop, z);
+      P.root.rotation.set(0, x > 0 ? -0.9 : 0.9, 0);
+      P.tor.position.y = 0.88;
+      P.tor.rotation.set(0.1, 0, 0);
+      const g = this.w.gateWall;
+      g.visible = true;
+      g.position.set(x, PLACE.drop + 0.48, z + 0.42);
+    }
+    belowHit(line) {
+      const c = this.bl;
+      if (!c || c.hit) return;
+      c.hit = c.t + 0.001;
+      this.say(line, this.nbr.at, 2.6, 'uncle');
+      this.snd.uncle(Math.sign(c.x) * 0.3);
+    }
+    belowTick(dt, t, on) {
+      const c = this.bl,
+        P = this.nbr;
+      c.t += dt;
+      if (!on || c.t > 7) {
+        this.bl = null;
+        P.root.visible = this.w.gateWall.visible = false;
+        this.hush('uncle');
+        return;
+      }
+      const j = c.hit ? clamp((c.t - c.hit) / 0.45, 0, 1) : 0;
+      P.root.position.y = PLACE.drop + Math.sin(j * PI) * 0.2;
+      if (c.hit) {
+        P.head.rotation.set(-0.85, 0, 0.08 * Math.sin(t * 9));
+        swing(P, 1, -2.7 + 0.45 * Math.sin(t * 14), -0.25);
+        swing(P, 0, -0.5, 0.7);
+      } else {
+        P.head.rotation.set(0.25, 0.3 * Math.sin(t), 0);
+        swing(P, 1, -1.1, 0);
+        swing(P, 0, -0.1, 0.1);
+      }
+      talk(P, !!c.hit, t);
+      crown(P);
+    }
+
     // ---------- between balls ----------
     between(force) {
       if (this.cr || this.ch || this.sc) return false;
       if (!force && (--this.wait > 0 || R() > 0.4)) return false;
       this.wait = 3;
-      const k = force || (R() < 0.6 ? 'cycle' : 'dog');
+      const k = force || (R() < 0.6 && !PLACE.side ? 'cycle' : 'dog'); // no cycling on a roof
       if (k === 'dog') {
         const d = this.dog;
         this.wakeDog();
@@ -1362,6 +1423,7 @@ const Life = (() => {
       this.uncleTick(dt, t, live, b);
       for (const k of this.kids) this.kidTick(k, dt, t, live);
       this.crossing(dt);
+      if (this.bl) this.belowTick(dt, t, info.ph === 'live' || info.ph === 'dead');
       this.dogTick(dt, t, live);
       this.birds(dt, t, live);
       if (this.cow.on) this.cowTick(dt, t);

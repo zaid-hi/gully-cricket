@@ -213,6 +213,17 @@ class Sound {
       ])
         this.tone(o, t, f * j, a * g, d);
       this.hiss(o, t, 'lowpass', 900, 0.6, 0.2 * g, 0.03);
+    } else if (k === 'cloth') {
+      this.hiss(o, t, 'lowpass', 900, 0.6, 0.4 * g, 0.09, 0.006);
+      this.tone(o, t, 120, 0.2 * g, 0.08, 80);
+    } else if (k === 'tin') {
+      for (const [f, a, d] of [
+        [230, 0.3, 0.22],
+        [415, 0.2, 0.18],
+        [905, 0.06, 0.1],
+      ])
+        this.tone(o, t, f * j, a * g, d);
+      this.hiss(o, t, 'bandpass', 1300, 0.8, 0.2 * g, 0.05);
     } else if (k === 'scooter' || k === 'pole') {
       for (const [f, a, d] of [
         [520, 0.16, 0.16],
@@ -693,7 +704,7 @@ class Sound {
     s.start();
     // a bird now and then, never on a beat
     const bird = () => {
-      if (this.ok && this.street > 0.02 && !document.hidden) {
+      if (this.ok && this.street > 0.02 && !document.hidden && !this.noBirds) {
         const t = x.currentTime,
           o = this.out(Math.random() * 1.4 - 0.7, 0.8),
           f = 2100 + Math.random() * 900,

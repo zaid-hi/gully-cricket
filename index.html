@@ -20,6 +20,7 @@
     <main id="menu">
       <h1><span>Gully</span> Cricket</h1>
       <div class="cols">
+        <div class="where"><h2>Where to play</h2><div id="places"></div></div>
         <section>
           <h2>Play a friend</h2>
           <label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player" />
@@ -93,7 +94,7 @@
             <dt>Score</dt>
             <dd>End wall 4. Over it 6. The x2 target doubles it.</dd>
             <dt>Out</dt>
-            <dd>Windows and roofs too. Then run from aunty! One trial ball each.</dd>
+            <dd><span id="mrule"></span> One trial ball each.</dd>
             <dt>Talk</dt>
             <dd class="pc">Press C, then a number.</dd>
             <dd class="ph">Tap Talk, pick a line.</dd>
@@ -112,6 +113,7 @@
       <p id="ts"></p>
       <p id="tt"></p>
       <div class="row" id="tb"></div>
+      <p id="rule"></p>
     </section>
     <div id="hud">
       <div id="score">
@@ -172,23 +174,30 @@
       <p id="os"></p>
       <p id="or"></p>
       <p id="aw"></p>
-      <button id="again" class="big">Play again</button><button id="om" class="plain">Main menu</button>
+      <button id="again" class="big">Play again</button>
+      <button id="move" class="plain">Change place</button>
+      <div id="places2" hidden></div>
+      <button id="om" class="plain">Main menu</button>
     </section>
     <script src="vendor/three.js"></script>
     <script src="vendor/peerjs.js"></script>
-    <script src="js/sim.js?v=10"></script>
-    <script src="js/world.js?v=10"></script>
-    <script src="js/people.js?v=10"></script>
-    <script src="js/gfx.js?v=10"></script>
-    <script src="js/audio.js?v=10"></script>
-    <script src="js/life.js?v=10"></script>
-    <script src="js/net.js?v=10"></script>
-    <script src="js/win.js?v=10"></script>
-    <script src="js/series.js?v=10"></script>
-    <script src="js/taunt.js?v=10"></script>
-    <script src="js/replay.js?v=10"></script>
-    <script src="js/bowl.js?v=10"></script>
-    <script src="js/bowlui.js?v=10"></script>
-    <script src="js/main.js?v=10"></script>
+    <script src="js/sim.js?v=11"></script>
+    <script src="js/places.js?v=11"></script>
+    <script src="js/world.js?v=11"></script>
+    <script src="js/placeart.js?v=11"></script>
+    <script src="js/terrace.js?v=11"></script>
+    <script src="js/people.js?v=11"></script>
+    <script src="js/gfx.js?v=11"></script>
+    <script src="js/audio.js?v=11"></script>
+    <script src="js/life.js?v=11"></script>
+    <script src="js/net.js?v=11"></script>
+    <script src="js/win.js?v=11"></script>
+    <script src="js/placeui.js?v=11"></script>
+    <script src="js/series.js?v=11"></script>
+    <script src="js/taunt.js?v=11"></script>
+    <script src="js/replay.js?v=11"></script>
+    <script src="js/bowl.js?v=11"></script>
+    <script src="js/bowlui.js?v=11"></script>
+    <script src="js/main.js?v=11"></script>
   </body>
 </html>
