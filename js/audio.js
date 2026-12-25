@@ -1,8 +1,8 @@
 // Every sound is made here. Hits are built the way wood and a hollow ball ring: a short click plus a few tones that die quickly.
 class Sound {
   constructor() {
-    this.vol = +(localStorage.gullyVol ?? 0.8);
-    this.street = +(localStorage.gullyAir ?? 0.5);
+    this.vol = this.kept('gullyVol', 0.8);
+    this.street = this.kept('gullyAir', 0.5);
     this.outs = [];
     this.last = {};
     // phones only allow sound from the end of a tap, and stop it after a call or a trip to another app, so every tap checks
@@ -13,6 +13,19 @@ class Sound {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) w();
     });
+  }
+  // a browser that blocks storage throws on every read and write
+  kept(k, d) {
+    try {
+      return +(localStorage[k] ?? d);
+    } catch (e) {
+      return d;
+    }
+  }
+  keep(k, v) {
+    try {
+      localStorage[k] = v;
+    } catch (e) {}
   }
   wake() {
     const x = this.x;
@@ -34,7 +47,13 @@ class Sound {
       if (this.x.state !== 'running') this.wake();
       return;
     }
-    const x = (this.x = new (window.AudioContext || window.webkitAudioContext)()),
+    // no sound here, or the phone refused it: play on in silence, a throw would lose the tap that asked
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try {
+      this.x = AC && new AC();
+    } catch (e) {}
+    if (!this.x) return;
+    const x = this.x,
       m = (this.m = x.createGain()),
       c = x.createDynamicsCompressor();
     c.threshold.value = -14;
@@ -77,12 +96,12 @@ class Sound {
   }
   set(v) {
     this.vol = v;
-    localStorage.gullyVol = v;
+    this.keep('gullyVol', v);
     if (this.m) this.m.gain.setTargetAtTime(v * 2.5, this.x.currentTime, 0.03);
   }
   setAir(v) {
     this.street = v;
-    localStorage.gullyAir = v;
+    this.keep('gullyAir', v);
     if (this.airG) this.airG.gain.setTargetAtTime(v * 0.02, this.x.currentTime, 0.1);
   }
   out(pan = 0, send = 1) {

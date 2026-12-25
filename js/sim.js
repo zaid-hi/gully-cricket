@@ -76,7 +76,7 @@ const POSTS = [
 ];
 const FIELDS = {
   Balanced: [
-    [-2.4, -12.5],
+    [-1.6, -16],
     [2.2, -24],
     [-0.4, -41],
   ],
@@ -208,6 +208,7 @@ class Ball {
     this.swing = null;
     this.pitched = null;
     this.touch = false;
+    this.flat = false; // hit along the ground off the middle: it skids on, and fielders take longer over it
     this.broken = null;
     this.ask = false; // true when somebody is playing the fielding: catches and throws then wait for an answer
     this.f = (field || FIELDS.Balanced).map(([x, z]) => ({ x, z, hx: x, hz: z, wait: 0, run: 0, look: 0, has: false, dive: 0 }));
@@ -291,7 +292,7 @@ class Ball {
           z: h.z,
           to: z,
           t: 0,
-          T: Math.max(0.25, d / 18 + 0.1 - (this.windup || 0)),
+          T: Math.max(0.25, throwT(this, d) - (this.windup || 0)),
           ok: this.rnd() < clamp(0.94 - d * 0.012, 0.5, 0.93),
           mx: (this.rnd() - 0.5) * 1.3,
         };
@@ -453,10 +454,10 @@ class Ball {
     if (vy > 0.55) {
       if (this.phase === 'bowl' && !this.pitched && this.d.kick) e = Math.min(1.1, e * this.d.kick);
       const ny = Math.sqrt(1 - nx * nx - nz * nz);
-      const s = bounce(b, nx, ny, nz, e, mu);
+      const s = bounce(b, nx, ny, nz, e, this.flat ? Math.min(mu, 0.2) : mu);
       if (t === 'puddle') {
-        v.x *= 0.45;
-        v.z *= 0.45;
+        v.x *= this.flat ? 0.65 : 0.45;
+        v.z *= this.flat ? 0.65 : 0.45;
       }
       b.sw = 0;
       this.bounced++;
@@ -535,7 +536,7 @@ class Ball {
             this.dbl = true;
             this.say('bonus');
           }
-          this.wall(-s, 0, g ? g.e : 0.62, 0.4, g ? g.t : 'wall');
+          this.wall(-s, 0, g ? g.e : 0.62, this.flat ? 0.1 : 0.4, g ? g.t : 'wall');
         }
       }
     if (p.z < ENDZ + R) {
@@ -650,6 +651,7 @@ class Ball {
     this.bounced = 0;
     this.touch = false;
     this.hitInfo = h;
+    this.flat = !h.edge && !h.block && h.v.y < 0.2 * Math.hypot(h.v.x, h.v.z); // from the speed, so both screens agree
     this.say('hit', { h });
   }
   fielders() {
@@ -700,7 +702,7 @@ class Ball {
         dz = f.go.z - f.z,
         d = Math.hypot(dx, dz),
         dim = PLACE.dark && f.z < PLACE.dark ? 0.68 : 1, // the unlit end: they see it late
-        top = this.after < 0.24 || f.wait > 0.15 ? 0 : 4.7 * dim;
+        top = this.after < (this.flat ? 0.4 : 0.24) || f.wait > 0.15 ? 0 : 4.7 * dim;
       f.run += clamp((d > 0.1 ? top : 0) - f.run, -22 * DT, 15 * DT);
       if (d > 0.03) {
         const m = Math.min(d, f.run * DT);
@@ -947,7 +949,7 @@ function contact(b, s) {
   }
   let yaw,
     pit,
-    Vb = (s.loft ? 23 : 26 + 6 * Math.max(0, 1 - te * te * 4)) * (1 - 0.45 * te * te);
+    Vb = (s.loft ? 23 : 30 + 6 * Math.max(0, 1 - te * te * 4)) * (1 - 0.45 * te * te);
   if (edge) {
     const k = (Math.abs(u) - 0.76) / 0.24;
     Vb = s.block ? 0 : 5 - 3 * k;
@@ -1006,6 +1008,8 @@ function contact(b, s) {
   };
 }
 // where and when an untouched ball reaches the bat, used by the computer batter
+// seconds a throw is in the air. A skidding ball is taken low and off balance, so the throw is a little slower
+const throwT = (b, d) => d / 18 + 0.1 + (b.flat ? 0.15 : 0);
 // should the computer run? Compare its run with the pick-up and throw
 function botRun(b, nerve = 0.35) {
   if (b.res || b.thrown || b.held > 0 || b.want || b.phase !== 'hit' || b.after < 0.3 || !b.etaP) return false;
@@ -1033,16 +1037,17 @@ const gauss = () => {
 // computer: 0 easy, 1 medium, 2 hard
 function botSwing(d, lv) {
   const f = foresee(d),
-    er = [2.4, 1.85, 1.35][lv];
+    er = [2.6, 1.95, 1.4][lv];
   if (Math.abs(f.x) > 0.95 && Math.random() < 0.85) return null;
   const hard = d.spin > 0.5 ? 1.12 : 1 + (d.pace - 21) * 0.025;
-  const loft = Math.random() < (f.y > 0.35 && f.y < 1 ? 0.42 : 0.2);
+  const loft = Math.random() < (f.y > 0.35 && f.y < 1 ? 0.33 : 0.15),
+    side = Math.random() * 2 - 1;
   return {
     x: clamp(f.x, -1.2, 1.2) + gauss() * 0.052 * er * hard,
     y: clamp(f.y + gauss() * 0.075 * er, 0.1, 1.6),
     t: f.t - TC + gauss() * 0.031 * er * hard,
     loft,
-    steer: Math.round(Math.random() * 2 - 1) * (loft ? 0.4 : 0.8),
+    steer: loft ? Math.round(side) * 0.4 : Math.abs(side) < 0.2 ? 0 : Math.sign(side) * 0.9, // along the ground it mostly plays to a side
   };
 }
 function botBall(lv) {
@@ -1099,6 +1104,7 @@ if (typeof module !== 'undefined')
     STREET,
     bladeAt,
     botRun,
+    throwT,
     envOf,
     Ball,
     delivery,

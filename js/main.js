@@ -1200,7 +1200,7 @@ function holdUI() {
       : T2
         ? T2.holdText()
         : away
-          ? 'Paused|Click here to carry on'
+          ? 'Paused|' + (touch ? 'Tap' : 'Click') + ' here to carry on'
           : foeHold
             ? names[other(me)] + ' stepped away|Paused until they are back'
             : 'Get ready|';
@@ -1367,7 +1367,10 @@ function hud() {
     nd = $('#need');
   nd.hidden = !(n > 0 && lb > 0);
   if (!nd.hidden) {
-    nd.children[0].textContent = `${w} ${w === 'You' ? 'need' : 'needs'} ${n}`;
+    // in two parts, so a long name is shortened and never the number
+    const [a, b] = nd.children[0].children;
+    a.textContent = w;
+    b.textContent = ` ${w === 'You' ? 'need' : 'needs'} ${n}`;
     nd.children[1].textContent = `from ${lb} ${lb === 1 ? 'ball' : 'balls'}`;
   }
   let c = 0;

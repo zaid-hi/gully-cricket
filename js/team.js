@@ -600,8 +600,9 @@ class Team {
     return this.out || foeHold || ((paused || away) && this.human(this.my));
   }
   holdText() {
-    if (away && this.seats[this.my].st === 2) return 'The computer is playing for you|Click here to come back in';
-    if (away) return 'Paused|Click here to carry on';
+    if (away && this.seats[this.my].st === 2)
+      return 'The computer is playing for you|' + (touch ? 'Tap' : 'Click') + ' here to come back in';
+    if (away) return 'Paused|' + (touch ? 'Tap' : 'Click') + ' here to carry on';
     if (this.out) return 'Welcome back|You are in at the next ball';
     if (foeHold) {
       const L = this.gone4();

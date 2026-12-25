@@ -304,6 +304,7 @@ label,
 }
 #oh {
   font-size: 2.1rem;
+  overflow-wrap: anywhere;
 }
 #hud {
   position: fixed;
@@ -706,6 +707,9 @@ button {
   right: calc(12px + env(safe-area-inset-right));
   font-size: 1.05rem;
 }
+.touch .seg button {
+  min-height: 38px;
+}
 .touch input {
   font-size: 17px;
 }
@@ -754,6 +758,7 @@ button {
   }
   .card {
     max-height: 96vh;
+    max-height: 96dvh; /* a phone browser's own bars make vh taller than what you can see */
     overflow: auto;
   }
   #big {
@@ -916,6 +921,10 @@ button {
   color: var(--sun);
   font-weight: 800;
 }
+#need i {
+  font-style: normal;
+  white-space: pre;
+}
 .touch #need {
   top: calc(8px + env(safe-area-inset-top));
   font-size: 1.15rem;
@@ -926,9 +935,16 @@ button {
     font-size: 1rem;
     padding: 6px 10px 3px;
   }
+  /* between the score and the Pause button */
   .touch #need {
     font-size: 0.92rem;
     padding: 5px 9px 2px;
+    left: calc(31vw + 15px + env(safe-area-inset-left));
+    right: calc(98px + env(safe-area-inset-right));
+    width: fit-content;
+    max-width: calc(69vw - 113px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    margin: 0 auto;
+    transform: none;
   }
   #need b,
   #need span {
@@ -936,6 +952,20 @@ button {
     max-width: 34vw;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  #need b {
+    display: flex;
+    justify-content: center;
+  }
+  #need i:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #need i:last-child {
+    flex: none;
+  }
+  .touch #need b {
+    max-width: none;
   }
   .touch #score {
     max-width: 31vw;
@@ -1353,6 +1383,18 @@ body:not(.touch) .how .pc {
   width: 100%;
 }
 
+/* the narrowest phones: Bouncer lost its last letter */
+@media (max-width: 380px) {
+  .touch #bowlbar {
+    width: calc(100vw - 136px);
+  }
+  .touch #kind {
+    gap: 4px;
+  }
+  .touch #kind button {
+    font-size: 0.73rem;
+  }
+}
 /* choosing a place */
 .where {
   grid-column: 1/-1;
@@ -1506,6 +1548,7 @@ body:not(.touch) .how .pc {
   width: min(520px, 94vw);
   gap: 9px;
   max-height: 97vh;
+  max-height: 97dvh;
   overflow: auto;
 }
 #lobby.two #code {

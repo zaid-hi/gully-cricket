@@ -147,7 +147,7 @@ function compEnd(b, lv) {
   if (!b.leg || !b.want || Math.random() > [0, 0.5, 0.9][lv]) return 0;
   const h = b.holder,
     to = b.side ? 0 : -17,
-    T = Math.hypot(h.x, h.z - to) / 18 + 0.1;
+    T = throwT(b, Math.hypot(h.x, h.z - to));
   return (1 - b.prog) * RUNT < T ? (to ? 1 : 2) : 0;
 }
 // ---------- catches ----------
