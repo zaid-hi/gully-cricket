@@ -122,8 +122,8 @@ function build() {
         depthTest: false,
       }),
     );
-  ring = ringOf(0.095, 0.115, 0xffffff, 0.9);
-  ring.add(ringOf(0, 0.014, 0xffffff, 0.9));
+  ring = ringOf(0.25, 0.31, 0xffffff, 0.95);
+  ring.rotation.x = -Math.PI / 2;
   ring.renderOrder = 5;
   scene.add(ring);
   spot = ringOf(0.19, 0.245, 0xffcf33, 0.95);
@@ -616,22 +616,24 @@ function pick(c, far) {
         nextInns();
       }
     },
-    solo ? 900 : 1100,
+    solo ? 500 : 800,
   );
 }
 function nextInns() {
   HIST = [];
+  fresh = true;
   G1.inn++;
   G1.inns.push({ r: 0, w: 0, b: 0, log: [] });
   if (T2) T2.inns();
   const t = iBat() ? 'You bat' : 'You bowl';
   banner(t, G1.inn > 1 ? 'Tied! One ball each' : G1.inn % 2 ? `${G1.inns[G1.inn - 1].r + 1} to win` : PLACE.rule, 0);
-  newBall(1.9);
+  newBall(1.4);
 }
 function newBall(wait = 0) {
   if (T2) T2.newBall();
   if (touch) mouse.set(0, iBat() ? 0 : -0.3);
   ballNo++;
+  $('#tag').className = '';
   ball = null;
   late = null;
   run = null;
@@ -740,14 +742,14 @@ const touchSteer = (o, loft) => clamp((o - Math.sign(o) * Math.min(0.06, Math.ab
 function swing(loft) {
   if (held()) return;
   if (ph === 'chase' || (ball && ball.phase === 'hit')) {
-    doRun();
+    if (ph === 'chase' || ball.after > 0.3) doRun(); // a nervous second click is not a call for a run
     return;
   }
-  if (ph !== 'live' || !iBat() || !ball || ball.swing || ball.phase !== 'bowl' || ball.b.p.z > -0.4) return; // the swing reaches a little towards the ball, and the bat on screen moves with it
+  if (ph !== 'live' || !iBat() || !ball || ball.swing) return; // a click always swings the bat, even when the ball has gone: then it is plainly too late
   const f = helpTo(ball.see, DU.decoy, aim, ball.pitched ? ball.t - DU.pt : -1),
     n = Math.hypot(aim.x - f.x, aim.y - f.y),
     k = touch ? (n < 0.9 ? 0.75 : 0.35) : n < 0.6 ? 0.6 : 0,
-    s = { x0: shown.x, y0: shown.y, x: lerp(aim.x, f.x, touch ? Math.max(k, n < 0.6 ? 0.9 : 0) : k), y: lerp(aim.y, f.y, k), t: ball.t, loft: !!loft };
+    s = { x0: shown.x, y0: shown.y, x: lerp(aim.x, f.x, touch ? Math.max(k, n < 0.6 ? 0.9 : 0) : k), y: lerp(aim.y, f.y, k), t: ball.t - HEAD, h: HEAD, loft: !!loft };
   s.steer = touch ? touchSteer(aim.x - f.x, loft) : steer;
   ball.setSwing(s);
   send({ k: 'sw', s });
@@ -769,7 +771,7 @@ function finish(res) {
   ph = 'dead';
   lastRes = res;
   lastBig = res.runs > 3;
-  if (iBat() && ball && !ball.hitInfo) tag(BALLS[ball.d.k].n);
+  if (iBat() && ball && !ball.hitInfo) tag([whyMissed(), BALLS[ball.d.k].n].filter(Boolean).join('\n'));
   const S = cur();
   if (res.wide) {
     S.r++;
@@ -784,7 +786,7 @@ function finish(res) {
   awards.ball(batSide(), res);
   const big = res.how === 'over the wall' || res.how === 'boundary',
     mine = bats();
-  deadT = res.how === 'over the side' ? 3.9 : res.out ? 2.9 : big ? 2.6 : res.wide ? 1.4 : res.runs ? 1.5 : 1.1;
+  deadT = res.how === 'over the side' ? 3.6 : res.out ? 2.3 : big ? 2.4 : res.wide ? 1 : res.runs ? 1 : 0.8;
   if (replay.judge(res)) deadT = Math.min(deadT, 1.9);
   pt = 0;
   if (res.out) {
@@ -1245,6 +1247,7 @@ function onMsg(m) {
       x: clamp(m.s.x, -1.3, 1.3),
       y: clamp(m.s.y, 0, 1.8),
       t: m.s.t,
+      h: clamp(+m.s.h || 0, 0, 0.1),
       loft: !!m.s.loft,
       steer: clamp(+m.s.steer || 0, -1.3, 1.3),
     };
@@ -1340,6 +1343,26 @@ function hud() {
     }),
   );
 }
+// one thing at a time, over the first three balls, and nothing on screen while the ball is on its way
+function batHint(n) {
+  if (ph === 'live' || n > 2) return '';
+  return touch
+    ? ['Drag to line the bat up. Tap HIT as the ball arrives', 'LOB goes over the top', 'Bat to one side of the ball sends it that way'][n]
+    : ['Bat follows your mouse. Click as the ball arrives', 'Right click or Space lobs it', 'Hold A or D to aim'][n];
+}
+// swung and missed: say what was wrong, the biggest mistake first
+function whyMissed() {
+  const s = ball.swing,
+    f = ball.see;
+  if (!s) return ball.res && ball.res.wide ? '' : 'No shot';
+  const t = (s.t - (f.t - TC)) / 0.1,
+    x = (s.x - f.x) / 0.13,
+    y = (s.y - f.y) / 0.3,
+    m = Math.max(Math.abs(t), Math.abs(x), Math.abs(y));
+  if (m === Math.abs(t)) return t < 0 ? 'Too early' : 'Too late';
+  if (m === Math.abs(x)) return x < 0 ? 'Bat too far left' : 'Bat too far right';
+  return y < 0 ? 'Bat too low' : 'Bat too high';
+}
 function hint() {
   let t = T2 ? T2.hint() : '';
   if (G1 && !T2 && iBat() && ph === 'live' && ball && ball.phase === 'hit' && !ball.thrown && !(ball.held > 0) && ball.after > 0.15)
@@ -1358,13 +1381,9 @@ function hint() {
       t =
         !solo && foeRdy < ballNo
           ? 'Waiting for ' + net.foe
-          : n < 4 || ph === 'aim'
-            ? touch
-              ? 'Drag to put the bat in line with the ball. HIT along the ground, LOB over the top'
-              : 'The bat follows your mouse. Left click: along the ground. Right click or Space: lob it. Hold A or D to aim.'
-            : '';
+          : batHint(n);
     else if (!solo && foeRdy < ballNo) t = 'Waiting for ' + net.foe;
-    else if (ph === 'run') t = run.load ? '' : 'Flick up and let go in the green';
+    else if (ph === 'run') t = run.load ? '' : 'Let go on green';
     else if (ph !== 'live') t = duelHint();
   }
   if ($('#hint').textContent !== t) $('#hint').textContent = t;
@@ -1375,7 +1394,8 @@ const ray = new THREE.Raycaster(),
   mouse = new THREE.Vector2(),
   hitP = V(),
   pBat = new THREE.Plane(V(0, 0, 1), 0.82);
-let mark = { x: 0, z: -4.5 };
+let mark = { x: 0, z: -4.5 },
+  fresh = false; // a new innings: the bat waits in a normal stance until the mouse moves, wherever the last button was
 function point() {
   ray.setFromCamera(mouse, cam);
   if (!G1) return;
@@ -1383,6 +1403,9 @@ function point() {
     if (touch) {
       aim.x = clamp(mouse.x * 1.1, -1.15, 1.15);
       aim.y = clamp(0.65 + mouse.y * (mouse.y > 0 ? 0.96 : 0.75), 0.12, 1.6);
+    } else if (fresh) {
+      aim.x = 0;
+      aim.y = 0.52;
     } else if ((ph === 'wait' || ph === 'aim' || ph === 'run' || ph === 'live') && ray.ray.intersectPlane(pBat, hitP)) {
       aim.x = clamp(hitP.x, -1.15, 1.15);
       aim.y = clamp(hitP.y, 0.12, 1.6);
@@ -1395,10 +1418,12 @@ function point() {
 }
 const cv = $('#c');
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
+// a thumb moves the same few centimetres whichever way the phone is held
+const unitPx = () => (touch ? Math.min(innerWidth, innerHeight) : innerHeight);
 const flickPt = (e) => {
   if (!(run && run.down && ph === 'run' && !iBat())) return;
   const l = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  for (const q of l.length ? l : [e]) run.pts.push([q.timeStamp, q.clientX / innerHeight, q.clientY / innerHeight]);
+  for (const q of l.length ? l : [e]) run.pts.push([q.timeStamp, q.clientX / unitPx(), q.clientY / unitPx()]);
 };
 cv.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') {
@@ -1411,7 +1436,7 @@ cv.addEventListener('pointermove', (e) => {
   at(e);
   flickPt(e);
 });
-const at = (e) => mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+const at = (e) => (fresh = false, mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2));
 let drag = null;
 cv.addEventListener('mousedown', (e) => {
   if (touch || paused || !G1 || !bats()) return;
@@ -1444,7 +1469,7 @@ cv.addEventListener('pointerdown', (e) => {
     cv.setPointerCapture(e.pointerId);
     point();
     startRun();
-    run.pts.push([e.timeStamp, e.clientX / innerHeight, e.clientY / innerHeight]);
+    run.pts.push([e.timeStamp, e.clientX / unitPx(), e.clientY / unitPx()]);
   }
 });
 cv.addEventListener('wheel', (e) => duelPick((kind + (e.deltaY > 0 ? 1 : 6)) % 7), { passive: true });
@@ -1476,7 +1501,7 @@ $('#trial button').onclick = () => trialAns(true);
     if (ph !== 'aim' || !iBowl() || paused) return;
     b.setPointerCapture(e.pointerId);
     startRun();
-    run.pts.push([e.timeStamp, e.clientX / innerHeight, e.clientY / innerHeight]);
+    run.pts.push([e.timeStamp, e.clientX / unitPx(), e.clientY / unitPx()]);
   });
   b.addEventListener('pointermove', (e) => flickPt(e));
   b.addEventListener('pointerup', (e) => letGo(e));
@@ -1595,7 +1620,7 @@ function events() {
               ? 'Edged'
               : h.block
                 ? 'Blocked'
-                : (a < 0.28 ? (h.q > 0.8 ? 'Middled!' : 'Good timing') : h.te > 0 ? 'Early' : 'Late') +
+                : (a < 0.42 ? (h.q > 0.8 ? 'Middled!' : 'Good timing') : h.te > 0 ? 'Early' : 'Late') +
                   `\n${Math.round(h.speed * 3.6)} km/h`,
           );
       }
@@ -1755,7 +1780,7 @@ function frame(dt, now) {
     ph = 'aim';
     pt = 0;
   }
-  if (ph === 'aim' && cpuBowls() && pt > 0.9) startRun();
+  if (ph === 'aim' && cpuBowls() && pt > 0.45) startRun();
   if (ph === 'run') {
     run.t += dt;
     if (run.load) {
@@ -1808,7 +1833,7 @@ function tossTick(dt) {
       T.snd = 1;
       snd.coinLand();
     }
-    if (T.t > 1.25) landed();
+    if (T.t > 1) landed();
   }
 }
 function people(dt, sdt, now) {
@@ -1840,7 +1865,9 @@ function people(dt, sdt, now) {
   if (ph === 'live' || ph === 'dead') life.scoldTick(dt, now);
   if (T2) T2.people(dt);
 }
-const hold = V();
+const hold = V(),
+  SIDE = 1.35,
+  wideK = () => clamp((cam.aspect - 0.3) / 1.2, 0.35, 1); // less to the side on an upright phone, or the batter leaves the picture
 function view(dt) {
   let P = V(),
     L = V(),
@@ -1887,8 +1914,9 @@ function view(dt) {
     wantFov = t2.f;
     if (cam.was !== t2.r) k = 99;
   } else if (iBat()) {
-    P.set(shown.x * 0.22 + 0.16, 1.98, 3.75);
-    L.set(0.1 + shown.x * 0.1, 0.98, -9);
+    // a little to the off side and above, so the swing goes across the picture and the bat does not hide the ball
+    P.set(shown.x * 0.16 + SIDE * wideK(), 2.2, 3.35);
+    L.set(0.1 - 1.5 * wideK() + shown.x * 0.1, 0.9, -8);
     if (ph === 'live') wantFov = 45;
     if (!cam.was || (T2 && cam.was !== 1 && cam.was !== 3)) k = 99;
   } else {
@@ -1932,6 +1960,42 @@ function view(dt) {
   FEEL.lens(dt);
   cam.rotation.z += Math.sin(T * 61) * shake * 0.012;
   world.focus(0, b && ball.phase === 'hit' ? clamp(b.z + 2, -44, -6) : -6);
+}
+// the path the blade has just taken, drawn behind it, so a swing can be seen going away from the camera
+let sweep;
+const SWN = 12;
+function swoosh(on) {
+  if (!sweep) {
+    const g = new THREE.BufferGeometry(),
+      ix = [];
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SWN * 6), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SWN * 8), 4));
+    for (let i = 0; i < SWN - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(ix);
+    sweep = new THREE.Mesh(
+      g,
+      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    sweep.frustumCulled = false;
+    scene.add(sweep);
+  }
+  const s = on && ball.swing,
+    t = s ? ball.t - s.t : -1,
+    t0 = s ? s.h || 0.04 : 0;
+  sweep.visible = !!s && t > t0 && t < 0.62 && bat.visible;
+  if (!sweep.visible) return;
+  const A = sweep.geometry.attributes,
+    q = ball.hitInfo ? ball.hitInfo.q : 0,
+    c = q > 0.75 ? [1, 0.82, 0.2] : [1, 1, 0.94],
+    fade = clamp((0.62 - t) / 0.2, 0, 1);
+  for (let i = 0; i < SWN; i++) {
+    const k = bladeAt(shown, 1, s, Math.max(t0, t - i * 0.013)),
+      w = 1 - i / (SWN - 1);
+    A.position.setXYZ(i * 2, k.m.x + k.d.x * BLADEL, k.m.y + k.d.y * BLADEL, k.m.z + k.d.z * BLADEL);
+    A.position.setXYZ(i * 2 + 1, k.m.x - k.d.x * BLADEL * 0.7 * w, k.m.y - k.d.y * BLADEL * 0.7 * w, k.m.z - k.d.z * BLADEL * 0.7 * w);
+    for (const j of [0, 1]) A.color.setXYZW(i * 2 + j, ...c, (j ? 0.15 : 0.7) * w * fade);
+  }
+  A.position.needsUpdate = A.color.needsUpdate = true;
 }
 const lastB = V(),
   rq = new THREE.Quaternion();
@@ -1997,14 +2061,9 @@ function draw(dt, now) {
   }
   A.position.needsUpdate = A.color.needsUpdate = true;
   trail.visible = !!S;
+  swoosh(S);
   const mineB = on && iBat(),
     pre = ph === 'wait' || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl');
-  ring.visible = false;
-  if (ring.visible) {
-    const s = ball && ball.swing;
-    ring.position.set(s ? s.x : aim.x, s ? s.y : aim.y, BATZ);
-    ring.lookAt(cam.position);
-  }
   spot.visible = on && (T2 ? !!T2.spot(pre) : mineB ? ph === 'live' && ball && ball.phase === 'bowl' && !ball.pitched && (DU.again || (solo && level === 0)) : pre && !(ball && ball.pitched));
   if (spot.visible) {
     const m = mineB ? { x: ball.d.tx, z: ball.d.tz } : ball ? { x: ball.d.tx, z: ball.d.tz } : landing(kind, mark);
@@ -2012,6 +2071,19 @@ function draw(dt, now) {
     spot.position.z = m.z;
     mineB ? spot.scale.setScalar(0.8) : spot.scale.set(1.25, 2.7, 1);
   }
+  // the moment to let go: a ring closes on the landing spot and turns green, so the eyes can stay on the road
+  ring.visible = spot.visible && iBowl() && ph === 'run' && !run.load;
+  if (ring.visible) {
+    const left = run.len - (run.up ?? run.t),
+      ok = Math.abs(left) <= GOOD,
+      g = 1 + clamp(left, -0.12, 1.5) * 2.4;
+    ring.position.set(spot.position.x, 0.03, spot.position.z);
+    ring.scale.set(1.25 * g, 2.7 * g, 1);
+    ring.material.color.setHex(ok ? 0x35d07a : left < 0 ? 0xe2503f : 0xffffff);
+    spot.children[0].material.color.setHex(ok ? 0x35d07a : 0xffcf33);
+  } else spot.children[0].material.color.setHex(0xffcf33);
+  document.body.classList.toggle('runup', ph === 'run');
+  document.body.classList.toggle('shot', !!(on && iBat() && ball));
   coin.visible = ph === 'toss';
   document.body.classList.toggle('aim', !!(on && !paused && pre && (!T2 || iBat() || iBowl())));
   document.body.classList.toggle('bowl', !!(on && iBowl() && pre && ph !== 'live'));

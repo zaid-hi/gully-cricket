@@ -331,12 +331,12 @@ const FEEL = (() => {
     else if (!ball && ph === 'aim') {
       const u = (clock % 2.6) - 0.3;
       lift = 0.13 * (Math.sin(PI * clamp(u / 0.22, 0, 1)) + Math.sin(PI * clamp((u - 0.3) / 0.22, 0, 1)));
-    } else if (ball && ball.phase === 'bowl') lift = b.z > -5 ? 0 : 0.62 * (1 - step(early, 0.05, 0.34));
+    } else if (ball && ball.phase === 'bowl') lift = 0.62 * step(-b.z, 1.9, 3.8); // held up until the ball is close, so a click brings it down through the ball. Left alone it is down in time to block
     shown.lift = lift;
     const set = ball ? 1 : run ? step(rt, 0.3, 1.05) : 0,
       ready = ball ? Math.max(0.35, clamp(ball.t / 0.3, 0, 1)) : run ? clamp((rt - 0.55) / 0.5, 0, 1) * 0.35 : 0,
       k = batPose(shown, ready, sw, st),
-      cr = clamp(((sw ? sw.y : shown.y) - 0.92) / 0.16, 0, 1),
+      cr = crossOf(sw ? sw.y : shown.y),
       cb = clamp((shown.y - 0.85) / 0.2, 0, 1),
       low = clamp((0.55 - shown.y) / 0.5, 0, 1),
       hold = Math.max(0.8, (sw && sw.hold) || 0),
@@ -1147,7 +1147,7 @@ const FEEL = (() => {
   function drawBall(m, dt) {
     // far up the street it is drawn a little bigger, so it can always be seen
     const far = m.position.distanceTo(cam.position) * Math.tan((cam.fov * PI) / 360) * 0.0065,
-      g = ball.phase === 'hit' && (ph === 'live' || pt < SIX) ? clamp(far / R, 1, 3.2) : 1;
+      g = ball.phase === 'hit' && (ph === 'live' || pt < SIX) ? clamp(far / R, 1, 3.2) : ball.phase === 'bowl' && bats() ? clamp((far / R) * 1.25, 1, 2.1) : 1;
     m.scale.setScalar(lerp(m.scale.x, g, damp(12, dt)));
     if (ballOff.lengthSq() > 1e-6) {
       m.position.add(ballOff);

@@ -11,7 +11,7 @@ const BALLS = [
   { n: 'Off spin', spin: 1 },
   { n: "Wrong'un", spin: 1, trick: 1 },
 ];
-const GOOD = 0.1; // seconds either side of the line that count as right on it. The green zone is drawn from this too
+const GOOD = 0.15; // seconds either side of the line that count as right on it. The green zone is drawn from this too
 const LOAD = 0.16; // the arm coming over: seconds between letting go of the button and the ball leaving the hand
 // where on the road a pick lands for the spot being pointed at. Each trick has its own stretch of road
 function landing(k, m) {
@@ -23,18 +23,18 @@ function makeBall(k, m, f) {
   const p = landing(k, m),
     off = f.off,
     on = Math.abs(off) <= GOOD,
-    weak = f.s < 0.25,
-    pow = weak ? 0.45 : clamp((f.s - 0.25) / 3.2, 0, 1),
-    wild = Math.max(0, (f.s - 4.2) / 5),
+    weak = f.s < 0.25, // let go without a flick: a straight one at a middling pace, not a mistake
+    pow = weak ? 0.4 : clamp((f.s - 0.25) / 3.2, 0, 1),
+    wild = Math.max(0, (f.s - 8) / 6),
     er = (on ? 0.035 : 0.07 + Math.min(0.12, Math.abs(off) * 0.16)) + Math.min(0.25, wild * 0.3),
     side = weak ? 0 : clamp(Math.abs(f.sx) * 1.7, 0, 1),
     // 0 a clean one, 1 a mess
-    poor = clamp(Math.max((Math.abs(off) - GOOD) / 0.15, wild * 1.6, weak ? 0.55 : 0), 0, 1),
+    poor = clamp(Math.max((Math.abs(off) - GOOD) / 0.15, wild * 1.6), 0, 1),
     early = off < 0,
     d = {
       tx: p.x + gauss() * er,
       tz: p.z + gauss() * er * (k === 1 ? 1.4 : 3.2),
-      pace: 18.2 + pow * 7.6 + (on ? 0.9 : -0.4),
+      pace: 16.8 + pow * 6.8 + (on ? 0.9 : -0.4),
       curl: weak ? 0 : clamp(-f.sx * 1.7, -1, 1),
       spin: 0,
       top: 0,
@@ -49,12 +49,12 @@ function makeBall(k, m, f) {
     if (poor > 0.25) bad = early ? 'Came out a full toss' : 'Came out a half volley';
   } else if (k === 2) {
     d.curl *= 0.2;
-    d.pace = 21.5 + pow * 4.5 - (early ? 5 * poor : 0);
+    d.pace = 20 + pow * 4.2 - (early ? 5 * poor : 0);
     d.kick = early ? lerp(1.42, 1.05, poor) : lerp(1.42, 1.9, poor);
     if (poor > 0.25) bad = early ? 'It sat up' : 'Too high';
   } else if (k === 3) {
     d.curl *= 0.3;
-    d.pace = 16.8 + pow * 1.4 + 2.4 * poor;
+    d.pace = 15 + pow * 1.4 + 2.4 * poor;
     d.top = 60 * (1 - poor);
     d.tz = lerp(d.tz, -6.6, poor * 0.8);
     if (poor > 0.25) bad = 'Not slow enough';
@@ -122,7 +122,7 @@ function duelBall(lv, hist = [], hurt = 0) {
     x: clamp(drift + gauss() * [0.3, 0.2, 0.12][lv], -0.95, 0.95),
     z: clamp((k === 0 && Math.random() < 0.25 ? -6.8 : -4.2) + gauss() * [1.2, 0.8, 0.5][lv], -9, -1.5),
   };
-  return makeBall(k, m, { off: gauss() * [0.13, 0.085, 0.05][lv], s, sx }).d;
+  return makeBall(k, m, { off: gauss() * [0.19, 0.125, 0.075][lv], s, sx }).d;
 }
 function duelSwing(d, lv, hist = []) {
   const s = botSwing(d, lv);
@@ -167,7 +167,7 @@ function foreCatch(b) {
   return c.cup ? { n: c.n, from: b.n, i: c.f.indexOf(c.cup.f), ch: c.cup.ch } : null;
 }
 // how far off the perfect moment still holds it, in seconds: easy ones are kinder
-const catchWin = (ch) => 0.025 + 0.062 * ch;
+const catchWin = (ch) => 0.045 + 0.065 * ch;
 if (typeof module !== 'undefined')
   module.exports = { BALLS, LOAD, landing, makeBall, cleanBall, looksLike, helpTo, decoyOf, duelBall, duelSwing, compHands, compEnd, foreCatch, catchWin };
 

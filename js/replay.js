@@ -203,7 +203,7 @@ const replay = (() => {
           ? 48 + sp * 0.5 + q * 8 + (r.dbl ? 6 : 0)
           : 1 + r.runs * 6 + q * 4;
     const good = r.out || winner || (over && h && r.runs >= 2) || (six && (q > 0.8 || r.dbl));
-    due = good && (c.end || winner || shows < Math.ceil(ballNo / 4)) ? c : null;
+    due = good && (c.end || winner || shows < Math.ceil(ballNo / 6)) ? c : null;
     return !!due;
   }
   // the parts to show: from, to, speed, camera

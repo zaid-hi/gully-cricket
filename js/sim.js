@@ -9,7 +9,8 @@ const R = 0.036,
   BLADEW = 0.099,
   BLADEL = 0.29,
   BATMID = 0.58,
-  TWIN = 0.115;
+  TWIN = 0.115,
+  HEAD = 0.06; // a person's click starts the swing this far in: no wind-up to wait for, the bat goes straight at the ball
 // sizes of the place being played; usePlace() at the end of this file changes them
 let HALF = 5.2,
   ROOF = 7.6,
@@ -87,7 +88,7 @@ const FIELDS = {
   Attacking: [
     [2.8, -7],
     [-2.9, -8],
-    [0.2, -27],
+    [2.4, -25],
   ],
 };
 const RUNUP = 1.15,
@@ -461,7 +462,7 @@ class Ball {
       v.y = 0;
       b.sw = 0;
       const s = Math.hypot(v.x, v.z),
-        k = Math.max(0, 1 - ((t === 'wet' ? 5 : t === 'puddle' ? 22 : 2.5) * DT) / Math.max(s, 0.01));
+        k = Math.max(0, 1 - ((t === 'wet' ? 5 : t === 'puddle' ? 22 : 1.5) * DT) / Math.max(s, 0.01));
       v.x *= k;
       v.z *= k;
       b.w.x = v.z / R;
@@ -748,6 +749,10 @@ const unit = (v) => {
     return v;
   },
   mix3 = (a, b, k) => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) });
+// how far round the face points, degrees. One answer for the bat on screen and for where the ball goes. A lob is kept straighter:
+// the walls are close, and a ball in the air has further to drift
+const yawOf = (loft, steer, te, cross) => (steer || 0) * (loft ? 4 : 22) - te * (loft ? 6 : 24) - (loft ? 9 : 24) * cross;
+const crossOf = (y) => clamp((y - 1) / 0.18, 0, 1); // 0 straight bat, 1 cross bat, by how high it is held
 const SW0 = 0.04,
   SW1 = 0.27;
 function bladeAt(a, ready, sw, t) {
@@ -755,11 +760,11 @@ function bladeAt(a, ready, sw, t) {
     y = a.y;
   const on = sw && t >= 0 && t < Math.max(1.25, (sw.hold || 0) + FIN);
   if (on) {
-    const k = Math.min(1, t / 0.07);
+    const k = clamp((t - (sw.h || 0)) / 0.05, 0, 1);
     x = lerp(sw.x0 ?? sw.x, sw.x, k);
     y = lerp(sw.y0 ?? sw.y, sw.y, k);
   }
-  const cr = clamp((y - 0.92) / 0.16, 0, 1),
+  const cr = crossOf(y),
     dir = (z) => unit(mix3({ x: 0.08, y: -1, z }, { x: 1, y: -0.1, z: z * 0.6 }, cr)),
     face = (d, yaw) => {
       const n = { x: Math.sin(yaw), y: 0, z: -Math.cos(yaw) },
@@ -785,11 +790,16 @@ function bladeAt(a, ready, sw, t) {
   if (!on) return idle();
   const zone = (k) => {
     const te = (k - 0.5) * 2,
-      yaw = ((sw.steer || 0) * (sw.loft ? 11 : 22) - te * (sw.loft ? 13 : 27) - 24 * cr) * rad,
+      yaw = yawOf(sw.loft, sw.steer, te, cr) * rad,
       d = dir(lerp(0.42, sw.loft ? -0.5 : -0.3, k));
     return { m: { x, y, z: lerp(-0.5, -1.6, k) }, d, n: face(d, yaw), te, cross: cr };
   };
   const go = (p, q, k) => ({ m: mix3(p.m, q.m, k), d: unit(mix3(p.d, q.d, k)), n: unit(mix3(p.n, q.n, k)), te: null, cross: cr });
+  if (sw.h && t < sw.h + 0.045) {
+    // straight from where it is held into the swing; a very late click still counts as a late shot
+    const z = zone(Math.max(0, (t - SW0) / (SW1 - SW0)));
+    return { ...go(idle(), z, (t - sw.h) / 0.045), te: z.te };
+  }
   if (t < SW0) return go(idle(), zone(0), t / SW0);
   if (t <= SW1) return zone((t - SW0) / (SW1 - SW0));
   if (t <= SW2) {
@@ -933,7 +943,7 @@ function contact(b, s) {
   }
   let yaw,
     pit,
-    Vb = 21.5 * (1 - 0.45 * te * te) * (s.loft ? 1.07 : 1);
+    Vb = (s.loft ? 23 : 26) * (1 - 0.45 * te * te);
   if (edge) {
     const k = (Math.abs(u) - 0.76) / 0.24;
     Vb = s.block ? 0 : 5 - 3 * k;
@@ -946,7 +956,7 @@ function contact(b, s) {
     }
   } else {
     const uu = u * Math.abs(u) * (cross ? 0 : 30);
-    yaw = ((s.steer || 0) * (s.loft ? 11 : 22) - te * (s.loft ? 13 : 27) + uu * (s.loft ? 0.5 : 1) + (cross ? -24 : 0)) * rad;
+    yaw = (yawOf(s.loft, s.steer, te, cross ? 1 : 0) + uu * (s.loft ? 0.4 : 1)) * rad;
     pit = (s.loft ? 25 + te * 9 : 1.5 + te * 7) * rad + (cross ? u * Math.abs(u) * 32 * rad + (s.loft ? 0 : -3 * rad) : 0);
   }
   const c = Math.cos(pit),
@@ -1019,7 +1029,7 @@ const gauss = () => {
 // computer: 0 easy, 1 medium, 2 hard
 function botSwing(d, lv) {
   const f = foresee(d),
-    er = [1.8, 1.25, 0.78][lv];
+    er = [2.4, 1.85, 1.35][lv];
   if (Math.abs(f.x) > 0.95 && Math.random() < 0.85) return null;
   const hard = d.spin > 0.5 ? 1.12 : 1 + (d.pace - 21) * 0.025;
   const loft = Math.random() < (f.y > 0.35 && f.y < 1 ? 0.42 : 0.2);
@@ -1080,4 +1090,4 @@ function usePlace(p) {
 }
 usePlace(STREET);
 if (typeof module !== 'undefined')
-  module.exports = { usePlace, STREET, bladeAt, botRun, envOf, Ball, delivery, contact, foresee, botSwing, botBall, FIELDS, BATZ, TC, DT, clamp, lerp, gauss, RUNT, FARZ, NEARZ };
+  module.exports = { usePlace, STREET, bladeAt, botRun, envOf, Ball, delivery, contact, foresee, botSwing, botBall, gauss, FIELDS, BATZ, TC, HEAD, DT, clamp, lerp, RUNT, FARZ, NEARZ };

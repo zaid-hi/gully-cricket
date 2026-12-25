@@ -835,7 +835,7 @@ class Team {
     if (decides()) {
       const C = this.C;
       if (v) {
-        if (!C) this.C = { by: z, at: gc, ok: !this.human(z ^ 1), wait: 0.62 + clamp(this.lag('call') / 1000, 0, 0.4) };
+        if (!C) this.C = { by: z, at: gc, ok: !this.human(z ^ 1), wait: 0.85 + clamp(this.lag('call') / 1000, 0, 0.4) };
         else if (C.by !== z) C.ok = true;
       } else if (C && C.by !== z) {
         this.C = null;
@@ -873,7 +873,7 @@ class Team {
   }
   // off they go. They run a little faster to make up for the time spent agreeing
   set(t) {
-    const h = ball.leg ? 0 : 1 / (1 - Math.min(t, 0.5) / RUNT);
+    const h = ball.leg ? 0 : 1 / (1 - Math.min(t, 0.7) / RUNT);
     if (!ball.go()) return;
     if (h) ball.hurry = h;
     send({ k: 'go', n: ball.n, h });
@@ -920,13 +920,9 @@ class Team {
     const s = ph === 'wait' && this.slow();
     if (s) return s;
     if (this.is('st'))
-      return n < 4
-        ? touch
-          ? 'Drag to put the bat in line with the ball. HIT along the ground, LOB over the top'
-          : 'The bat follows your mouse. Left click: along the ground. Right click or Space: lob it. Hold A or D to aim.'
-        : '';
+      return batHint(n);
     if (this.is('ru')) return 'You are the runner. After the hit, ' + (touch ? 'tap RUN' : 'click or press W') + ' to call a run';
-    if (this.is('bo')) return ph === 'run' ? (run.load ? '' : 'Flick up and let go in the green') : ph === 'live' ? '' : duelHint();
+    if (this.is('bo')) return ph === 'run' ? (run.load ? '' : 'Let go on green') : ph === 'live' ? '' : duelHint();
     if (this.is('fi')) return 'You are fielding. You take the catches and pick the stumps to throw at';
     return '';
   }
@@ -941,7 +937,7 @@ class Team {
       show('#ask2', on);
       if (on) $('#ask2 p').textContent = t + (ball.leg ? ' wants another!' : ' calls a run!');
     }
-    if (on) $('#ask2 i').style.transform = `scaleX(${clamp(1 - (gc - u.at) / 0.62, 0, 1)})`;
+    if (on) $('#ask2 i').style.transform = `scaleX(${clamp(1 - (gc - u.at) / 0.85, 0, 1)})`;
     const pre = ph === 'wait' || ph === 'aim';
     document.body.classList.toggle('setf', pre && !paused && !!G1 && this.catcher() !== this.R.bo && this.is('fi'));
     document.body.classList.toggle('matef', this.catcher() !== this.R.bo);

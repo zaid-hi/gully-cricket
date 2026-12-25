@@ -12,7 +12,7 @@ const duelReset = () => (DU = { again: false, decoy: null, pt: 0, soon: undefine
 // the ball leaves the hand
 function duelGo(b, bats, circle) {
   b.d.k = b.d.k | 0;
-  DU.again = HIST.length > 0 && HIST[HIST.length - 1] === b.d.k;
+  DU.again = b.d.k > 0 && HIST.length > 0 && HIST[HIST.length - 1] === b.d.k;
   HIST.push(b.d.k);
   b.ask = true;
   if (bats) DU.decoy = decoyOf(b.d, DU.again || circle);
@@ -338,22 +338,30 @@ function duelPick(k) {
   document.activeElement?.blur();
 }
 function duelKinds() {
-  for (const b of $('#kind').children) b.classList.toggle('seen', HIST.length > 0 && HIST[HIST.length - 1] === +b.dataset.v);
+  for (const b of $('#kind').children) b.classList.toggle('seen', +b.dataset.v > 0 && HIST.length > 0 && HIST[HIST.length - 1] === +b.dataset.v);
   Object.assign($('#zone').style, goodFor(kind));
 }
 function duelHint() {
-  const s = !touch;
-  if (HIST.length && HIST[HIST.length - 1] === kind) return 'Same ball again: the batter will see where it lands';
+  const n = cur().b;
+  if (kind && HIST.length && HIST[HIST.length - 1] === kind) return 'Same ball again: the batter will see where it lands';
   return (
     [
-      'Flick harder for pace, at an angle for swing',
-      'Yorker, at the feet. Early is a full toss, late a half volley',
-      'Bouncer. Let go early and it sits up, late and it is too high',
-      'Slower ball. Let go on the line or it is not slow',
-      'Leg spin turns away from the batter. Angle the flick for more',
-      'Off spin turns in to the batter. Angle the flick for more',
-      "Wrong'un. Looks like leg spin, turns the other way",
-    ][kind] + (s ? '. Hold the button, flick up' : '. Hold BOWL, flick up')
+      n < 1
+        ? touch
+          ? 'Hold BOWL. Let go when the ring turns green'
+          : 'Aim, hold the button, let go when the ring turns green'
+        : n < 2
+          ? 'Flick up as you let go for more pace'
+          : n < 3
+            ? 'Flick at an angle to swing it'
+            : '',
+      'Yorker: at the feet',
+      'Bouncer: up at the chest',
+      'Slower ball: they swing too soon',
+      'Leg spin: turns away from the batter',
+      'Off spin: turns in to the batter',
+      "Wrong'un: looks like leg spin, turns in",
+    ][kind]
   );
 }
 document.querySelector('#ends').addEventListener('pointerdown', (e) => {
