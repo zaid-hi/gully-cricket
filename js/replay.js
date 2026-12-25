@@ -486,6 +486,8 @@ const replay = (() => {
     ballAt(c, pl.t, p1);
     ballM.visible = blob.visible = trail.visible = true;
     ballM.position.copy(p1);
+    ballM.scale.setScalar(1); // live play squashes it and enlarges it far away
+    ballM.matrixAutoUpdate = true;
     if (pl.d) ballM.rotateX(-pl.d * 38);
     blob.position.set(p1.x, 0.012, p1.z);
     blob.scale.setScalar(1 + p1.y * 0.22);

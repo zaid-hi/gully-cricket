@@ -619,6 +619,7 @@ function newBall(wait = 0) {
   holdB = null;
   cut = null;
   stop = slow = 0;
+  FEEL.reset();
   scale = 1;
   duelReset();
   ph = 'wait';
@@ -1537,13 +1538,11 @@ function events() {
     replay.ev(e);
     const far = clamp(-e.z / 45, 0, 1),
       pan = (e.x / 6) * (iBat() || ball.phase === 'hit' ? 1 : -1);
+    FEEL.event(e);
     if (e.k === 'swing') snd.swish(e.s.loft);
     else if (e.k === 'hit') {
       const h = e.h;
       snd.bat(h.q, h.edge, 0);
-      stop = h.edge ? 0.02 : 0.035 + h.q * 0.06;
-      shake = calm ? 0 : h.edge ? 0.1 : 0.18 + h.q * 0.55;
-      if (!h.edge) wide = h.q * 5;
       world.puff(e.x, e.y, e.z, h.edge ? 3 : 5 + Math.round(h.q * 8), h.q > 0.8 ? 0xffe27a : 0xfff6df, 0.07, 2.4);
       if (iBat() || solo) {
         const a = Math.abs(h.te);
@@ -1764,6 +1763,7 @@ function tossTick(dt) {
 function people(dt, sdt, now) {
   if (WIN) {
     if (ph === 'over') {
+      FEEL.forget();
       winTick(dt, now);
       return;
     }
@@ -1773,6 +1773,7 @@ function people(dt, sdt, now) {
     O = batter[G1 ? other(batSide()) : 1],
     b = ball && ball.b.p;
   if (ph === 'toss' || !G1) {
+    FEEL.forget();
     batter[0].move(-1.05, -5.6, 0.9, 0, dt, { stand: 1, look: coin.position.clone() });
     batter[1].move(1.05, -5.6, -0.9, 0, dt, { stand: 1, look: coin.position.clone() });
     if (!G1 && ph === 'menu') {
@@ -1781,51 +1782,7 @@ function people(dt, sdt, now) {
     }
     bat.visible = false;
   } else {
-    // batter
-    bat.visible = ph !== 'chase' && !(CH && ph === 'trial');
-    const st = ball && ball.swing ? ball.t - ball.swing.t : -1,
-      ready = ball ? clamp(ball.t / 0.3, 0, 1) : run ? clamp((run.t - 0.55) / 0.5, 0, 1) * 0.35 : 0,
-      p = batPose(shown, ph === 'run' || ph === 'live' || ph === 'dead' ? ready : 0, ball && ball.swing, st);
-    const cr = clamp((shown.y - 0.85) / 0.2, 0, 1),
-      sw = st > 0 ? clamp(st / TC, 0, 1) * (1 - clamp((st - 0.8) / 0.4, 0, 1)) : 0,
-      bx = shown.x - 0.6 - cr * 0.22,
-      low = clamp((0.55 - shown.y) / 0.5, 0, 1);
-    setBat(bat, p);
-    const g = p.d,
-      hL = p.h.clone().addScaledVector(g, 0.05),
-      hR = p.h.clone().addScaledVector(g, 0.15);
-    const rz = ball && ball.phase === 'hit' && (ball.leg || ball.runs || ball.side) ? ball.runZ : null;
-    if (ph === 'chase' || (CH && ph === 'trial')) {
-    } else if (rz !== null) {
-      const to = ball.leg ? (ball.side ? 0 : Math.PI) : ball.side ? 0 : Math.PI,
-        k = clamp((ball.runs + ball.prog) * 5, 0, 1),
-        x = lerp(bx, LANE, k),
-        sp = ball.leg ? 6.5 : 0,
-        F = Math.cos(to);
-      B.move(x, rz, to, sp * scale, dt, { stand: 1, look: b ? V(b.x, b.y, b.z) : undefined });
-      if (!ball.leg || true) {
-        const H = B.arm[1][2].position;
-        setBat(bat, { h: H.clone(), d: V(0, ball.leg ? 0.35 : -0.8, F * (ball.leg ? 1 : 0.5)).normalize(), n: V(1, 0, 0) });
-      }
-      if (ball.leg && Math.sin(B.ph) * (B.ls || 1) < 0) {
-        B.ls = -(B.ls || 1);
-        snd.step(0.5, 0);
-      }
-    } else
-      B.pose({
-        x: bx + 0.1 * sw,
-        z: BATZ + 0.12 - 0.34 * sw,
-        yaw: Math.PI / 2,
-        twist: sw * 0.95 - 0.15 * ready,
-        crouch: 0.12 + 0.17 * low + 0.05 * ready + 0.05 * sw,
-        lean: 0.24 + 0.16 * low,
-        tilt: 0.1 * sw,
-        hands: [hL, hR],
-        elbow: [V(0.3, 0.1, -1), V(-0.4, -0.3, 1)],
-        look: b && ph === 'live' ? V(b.x, b.y, b.z) : V(0.4, 1.4, -16),
-        feet: [V(bx - 0.02, 0, BATZ - 0.24 - 0.24 * sw), V(bx + 0.02, 0, BATZ + 0.27)],
-        turn: [0.35 + 0.5 * sw, 0],
-      });
+    FEEL.batsman(B, dt, sdt);
     // bowler
     const t = run ? run.t : 0,
       F = ph === 'wait' || ph === 'aim' || !run ? null : run,
@@ -1882,48 +1839,7 @@ function people(dt, sdt, now) {
       } else O.move(O.lx, O.lz, 0, 0, dt, { stand: 1, look: b ? V(b.x, b.y, b.z) : undefined });
     }
   }
-  men.forEach((m, i) => {
-    m.g.visible = ph !== 'chase';
-    const f = ball && ball.f[i],
-      a = m.at || { x: FIELDS.Balanced[i][0], z: FIELDS.Balanced[i][1] };
-    m.cx ??= a.x;
-    m.cz ??= a.z;
-    if (f && ball.phase === 'hit') {
-      const sp = ball.res && ph === 'dead' ? 0 : f.run,
-        yaw = sp > 0.6 ? Math.atan2(f.dx, f.dz) : b ? Math.atan2(b.x - f.x, b.z - f.z) : 0;
-      m.cx = f.x;
-      m.cz = f.z;
-      const near = b && Math.hypot(b.x - f.x, b.z - f.z) < 1.15 && b.y < 2.3 && !(holdB && holdB !== f),
-        h = near ? V(b.x, Math.max(0.08, b.y), b.z) : null,
-        o = { look: b ? V(b.x, b.y, b.z) : undefined };
-      if (h) {
-        const s = V(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(0.05);
-        if (holdB === f) {
-          const y = ball.res && ball.res.out ? 1.75 : 1.05;
-          h.set(f.x + Math.sin(yaw) * 0.3, lerp(b.y, y, clamp(pt * 3, 0, 1)), f.z + Math.cos(yaw) * 0.3);
-          m.hand = h;
-        }
-        o.hands = [h.clone().add(s), h.clone().sub(s)];
-        if (b.y < 0.6 && holdB !== f) {
-          o.crouch = 0.38;
-          o.lean = 0.6;
-        }
-      }
-      m.move(f.x, f.z, yaw, sp * scale, dt, o);
-    } else {
-      const dx = a.x - m.cx,
-        dz = a.z - m.cz,
-        d = Math.hypot(dx, dz),
-        sp = d > 0.05 ? Math.min(3.2, d * 3) : 0;
-      if (d > 0.02) {
-        m.cx += dx * Math.min(1, (sp * dt) / d);
-        m.cz += dz * Math.min(1, (sp * dt) / d);
-      }
-      m.move(m.cx, m.cz, sp > 0.6 ? Math.atan2(dx, dz) : Math.atan2(-m.cx, -m.cz), sp, dt, {
-        stand: ph === 'menu' || ph === 'toss' || ph === 'over',
-      });
-    }
-  });
+  FEEL.men(dt, sdt);
   if (ph === 'live' || ph === 'dead') life.scoldTick(dt, now);
 }
 const hold = V();
@@ -1966,17 +1882,8 @@ function view(dt) {
     wantFov = cut.f;
     k = cut.on ? 3 : 99;
     cut.on = 1;
-  } else if (ball && ball.phase === 'hit' && (iBat() || relT > 0)) {
-    const up = clamp((-b.z - 6) / 34, 0, 1),
-      e = up * up * (3 - 2 * up);
-    P.set(clamp(b.x * 0.2, -1, 1) + 0.5 * e, 2.1 + e * 3.6, 3.9);
-    L.set(b.x * 0.6 * (0.4 + e * 0.6), Math.max(0.8, b.y * 0.6), Math.min(b.z * 0.8, -8));
-    k = ball.after < 0.05 ? 2 : 3.6;
-    if (!iBat() && !ball.cutBat) {
-      ball.cutBat = 1;
-      k = 99;
-    }
-    wantFov = lerp(50, 33, e);
+  } else if (ball && ball.phase === 'hit' && FEEL.cut()) {
+    k = FEEL.view(P, L, dt);
   } else if (iBat()) {
     P.set(shown.x * 0.22 + 0.16, 1.98, 3.75);
     L.set(0.1 + shown.x * 0.1, 0.98, -9);
@@ -1997,7 +1904,7 @@ function view(dt) {
     cam.low = 0;
     k = 99;
   }
-  cam.was = G1 ? (cut && cut.t > 0 ? 3 : ball && ball.phase === 'hit' ? 3 : iBat() ? 1 : 2) : 0;
+  cam.was = G1 ? (cut && cut.t > 0 ? 3 : ball && ball.phase === 'hit' && FEEL.cut() ? 3 : iBat() ? 1 : 2) : 0;
   const d = damp(k, dt);
   if (k > 90) {
     camP.copy(P);
@@ -2015,13 +1922,13 @@ function view(dt) {
   const T = performance.now() / 1000;
   cam.position.x += Math.sin(T * 71) * shake * 0.05;
   cam.position.y += Math.sin(T * 83 + 1) * shake * 0.05;
-  cam.lookAt(camL);
-  cam.rotation.z += Math.sin(T * 61) * shake * 0.012;
   const f = fov + wide * 1 + (cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0);
   if (Math.abs(cam.fov - f) > 0.01) {
     cam.fov = f;
     cam.updateProjectionMatrix();
   }
+  FEEL.lens(dt);
+  cam.rotation.z += Math.sin(T * 61) * shake * 0.012;
   world.focus(0, b && ball.phase === 'hit' ? clamp(b.z + 2, -44, -6) : -6);
 }
 const lastB = V(),
@@ -2055,6 +1962,7 @@ function draw(dt, now) {
       rq.setFromAxisAngle(_v.set(w.x / a, w.y / a, w.z / a), Math.min(a, 70) * dt * scale);
       ballM.quaternion.premultiply(rq);
     }
+    FEEL.ball(ballM, dt);
   } else ballM.position.copy(hold);
   const low = S && ball.lost ? ball.low : 0,
     up = ballM.position.y - low;
@@ -2064,7 +1972,7 @@ function draw(dt, now) {
   // streak behind the ball
   const T = trail.p,
     q = ballM.position;
-  if (S && dt && scale > 0.1 && !holdB) {
+  if (S && dt && scale > 0.1 && !(holdB && !ball.thrown)) {
     T.unshift(q.clone());
     if (T.length > 14) T.pop();
   } else if (holdB && T.length) T.pop();

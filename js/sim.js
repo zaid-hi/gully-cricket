@@ -752,7 +752,7 @@ const SW0 = 0.04,
 function bladeAt(a, ready, sw, t) {
   let x = a.x,
     y = a.y;
-  const on = sw && t >= 0 && t < 1.25;
+  const on = sw && t >= 0 && t < Math.max(1.25, (sw.hold || 0) + FIN);
   if (on) {
     const k = Math.min(1, t / 0.07);
     x = lerp(sw.x0 ?? sw.x, sw.x, k);
@@ -767,6 +767,18 @@ function bladeAt(a, ready, sw, t) {
     };
   const idle = () => {
     const d = dir(0.12 + 0.16 * ready);
+    // taps and the backlift, only while the ball is far away: the hands stay put and the toe swings back
+    if (a.lift > 0) {
+      const u = dir(0.12 + 0.16 * ready + 1.5 * a.lift),
+        q = BATMID;
+      return {
+        m: { x: x + (u.x - d.x) * q, y: y + (u.y - d.y) * q + 0.07 * a.lift, z: -0.82 + 0.12 * ready + (u.z - d.z) * q },
+        d: u,
+        n: face(u, 0),
+        te: null,
+        cross: cr,
+      };
+    }
     return { m: { x, y, z: -0.82 + 0.12 * ready }, d, n: face(d, 0), te: null, cross: cr };
   };
   if (!on) return idle();
@@ -779,19 +791,116 @@ function bladeAt(a, ready, sw, t) {
   const go = (p, q, k) => ({ m: mix3(p.m, q.m, k), d: unit(mix3(p.d, q.d, k)), n: unit(mix3(p.n, q.n, k)), te: null, cross: cr });
   if (t < SW0) return go(idle(), zone(0), t / SW0);
   if (t <= SW1) return zone((t - SW0) / (SW1 - SW0));
-  const fd = unit({ x: -0.5, y: 0.5, z: 0.7 }),
-    fo = {
-      m: { x: x - 0.5 + fd.x * BATMID, y: (sw.loft ? 1.62 : 1.42) + fd.y * BATMID, z: -1.45 + fd.z * BATMID },
-      d: fd,
-      n: unit({ x: -0.6, y: 0.3, z: -0.4 }),
-    };
-  if (t < 0.45) {
-    const k = (t - SW1) / (0.45 - SW1),
-      e = zone(1),
-      md = { m: { x: x - 0.12, y: 1.35, z: -1.75 }, d: unit({ x: -0.15, y: 0.1, z: -1 }), n: { x: 0, y: 1, z: 0 } };
-    return k < 0.4 ? go(e, md, k / 0.4) : go(md, fo, (k - 0.4) / 0.6);
+  if (t <= SW2) {
+    const md = { m: { x: x - 0.12, y: 1.35, z: -1.75 }, d: unit({ x: -0.15, y: 0.1, z: -1 }), n: { x: 0, y: 1, z: 0 } };
+    return go(zone(1), md, (t - SW1) / 0.072);
   }
-  return t < 0.85 ? fo : go(fo, idle(), (t - 0.85) / 0.4);
+  return followOn(a, sw, t, x, cr, idle);
+}
+// after the ball has gone: the follow-through. Nothing here can touch the ball, so each shot has its own.
+// each row: time since the click, hands (x from the line of the ball, y, z), then where the toe points
+const SW2 = 0.3,
+  FIN = 0.45,
+  FT = {
+    // along the ground: hands high, blade checked in front of the face
+    drive: [
+      [0.4, -0.16, 1.32, -1.66, -0.04, 0.12, -0.99],
+      [0.52, -0.26, 1.42, -1.66, -0.12, 0.74, -0.66],
+      [0.66, -0.3, 1.44, -1.63, -0.2, 0.92, -0.34],
+      [0.8, -0.3, 1.43, -1.63, -0.2, 0.93, -0.3],
+    ],
+    // lofted: all the way round and over the front shoulder
+    loft: [
+      [0.38, -0.2, 1.42, -1.7, -0.03, 0.42, -0.91],
+      [0.47, -0.46, 1.62, -1.68, -0.2, 0.98, -0.05],
+      [0.57, -0.76, 1.58, -1.56, -0.32, 0.42, 0.85],
+      [0.7, -0.86, 1.5, -1.5, -0.3, -0.06, 0.95],
+    ],
+    // cross bat: flat round the body
+    pull: [
+      [0.37, -0.5, 1.2, -1.62, -0.4, 0.08, -0.91],
+      [0.46, -0.86, 1.32, -1.62, -0.94, 0.26, -0.2],
+      [0.57, -1.08, 1.42, -1.48, -0.6, 0.34, 0.72],
+      [0.7, -1.1, 1.4, -1.42, -0.34, 0.1, 0.93],
+    ],
+    // back down the way it came
+    down: [-0.3, 1.3, -1.6, -0.08, 0.05, -0.99],
+  };
+function followOn(a, sw, t, x, cr, idle) {
+  const at = (q) => {
+      const k = bladeAt(a, 1, sw, q);
+      return [k.m.x - k.d.x * BATMID, k.m.y - k.d.y * BATMID, k.m.z - k.d.z * BATMID, k.d.x, k.d.y, k.d.z];
+    },
+    A = FT[sw.loft ? 'loft' : 'drive'],
+    row = (i) => A[i].map((v, j) => lerp(v, FT.pull[i][j], cr) + (j === 1 ? x : 0)),
+    end = Math.max(0.8, sw.hold || 0),
+    // from here to there, leaving at the speed it arrived with
+    path = (P, i, k) => {
+      const p0 = P[Math.max(0, i - 1)],
+        p1 = P[i],
+        p2 = P[i + 1],
+        p3 = P[Math.min(P.length - 1, i + 2)],
+        T = p2[0] - p1[0],
+        k2 = k * k,
+        k3 = k2 * k;
+      return p1.map((v, j) => {
+        const m1 = p2[0] > p0[0] ? ((p2[j] - p0[j]) / (p2[0] - p0[0])) * T : 0,
+          m2 = p3[0] > p2[0] ? ((p3[j] - p1[j]) / (p3[0] - p1[0])) * T : 0;
+        return (2 * k3 - 3 * k2 + 1) * v + (k3 - 2 * k2 + k) * m1 + (3 * k2 - 2 * k3) * p2[j] + (k3 - k2) * m2;
+      });
+    };
+  let q;
+  if (t < A[3][0]) {
+    const P = [[SW2 - 0.02, ...at(SW2 - 0.02)], [SW2, ...at(SW2)], row(0), row(1), row(2), row(3)];
+    let i = 1;
+    while (i < 4 && t > P[i + 1][0]) i++;
+    q = path(P, i, clamp((t - P[i][0]) / (P[i + 1][0] - P[i][0]), 0, 1));
+  } else if (t < end) q = row(3);
+  else {
+    const e = idle(),
+      P = [
+        row(3),
+        row(1),
+        [0, FT.down[0] + x, ...FT.down.slice(1)],
+        [0, e.m.x - e.d.x * BATMID, e.m.y - e.d.y * BATMID, e.m.z - e.d.z * BATMID, e.d.x, e.d.y, e.d.z],
+      ];
+    P[0][0] = 0;
+    P[1][0] = 0.35;
+    P[2][0] = 0.65;
+    P[3][0] = 1;
+    let k = clamp((t - end) / FIN, 0, 1);
+    k = k * k * (3 - 2 * k);
+    const i = k < 0.35 ? 0 : k < 0.65 ? 1 : 2;
+    q = path(P, i, (k - P[i][0]) / (P[i + 1][0] - P[i][0]));
+  }
+  const d = unit({ x: q[4], y: q[5], z: q[6] }),
+    // the face turns with the swing: up and over for a straight bat, round for a cross bat. An edge twists it in the hands
+    w = sw.twist || 0,
+    n = { x: lerp(0, d.z, cr), y: lerp(-d.z, 0, cr), z: lerp(d.y, -d.x, cr) },
+    s0 = clamp((t - SW2) / 0.08, 0, 1),
+    s1 = clamp((t - end) / FIN, 0, 1),
+    N = bladeAt(a, 1, sw, SW2).n,
+    I = s1 > 0 ? idle().n : N;
+  let f = unit(mix3(mix3(N, unit(n), s0), I, s1 * s1));
+  const o = f.x * d.x + f.y * d.y + f.z * d.z;
+  f = unit({ x: f.x - o * d.x, y: f.y - o * d.y, z: f.z - o * d.z });
+  if (w) {
+    const g = w * Math.sin(Math.min(1, (t - SW2) / 0.1) * 1.57) * (1 - s1),
+      c = Math.cos(g),
+      z = Math.sin(g);
+    f = {
+      x: f.x * c + (d.y * f.z - d.z * f.y) * z,
+      y: f.y * c + (d.z * f.x - d.x * f.z) * z,
+      z: f.z * c + (d.x * f.y - d.y * f.x) * z,
+    };
+  }
+  return {
+    m: { x: q[1] + d.x * BATMID, y: q[2] + d.y * BATMID, z: q[3] + d.z * BATMID },
+    d,
+    n: f,
+    te: null,
+    cross: cr,
+  };
 }
 // bat meets ball: u and along say where on the blade (-1..1), te how early or late
 function contact(b, s) {
