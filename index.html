@@ -1,22 +1,194 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Gully Cricket</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9ee4a' stroke='%23241a45' stroke-width='3'/%3E%3Cpath d='M3 13h26v6H3z' fill='%23e23a2e'/%3E%3C/svg%3E">
-<meta name="description" content="1v1 street cricket in the browser. Bowl with a flick, bat with a swing, and mind the windows.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@500;600;700;800&display=swap"><link rel="stylesheet" href="style.css?v=9"></head>
-<body data-s="menu"><canvas id="c"></canvas>
-<main id="menu"><h1><span>Gully</span> Cricket</h1>
-<div class="cols"><section><h2>Play a friend</h2><label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player">
-<span class="lb" id="l3">Overs each</span><div class="seg" id="ov2" role="group" aria-labelledby="l3"><button data-v="1">1</button><button data-v="2">2</button><button data-v="5">5</button></div><button id="host" class="big">Host a room</button><form id="jf"><label for="cd">Or type a room code</label><div class="row"><input id="cd" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"><button>Join</button></div></form><p id="err" role="alert"></p></section>
-<section><h2>Practise</h2><span class="lb" id="l1">Computer player</span><div class="seg" id="lv" role="group" aria-labelledby="l1"><button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button></div>
-<span class="lb" id="l2">Overs each</span><div class="seg" id="ov" role="group" aria-labelledby="l2"><button data-v="1">1</button><button data-v="2">2</button><button data-v="5">5</button></div><button id="solo" class="big alt">Play the computer</button></section>
-<section class="how"><h2>How to play</h2><div class="pc"><p><b>Batting.</b> The bat follows your mouse. Put it in line with the ball: only the blade counts. Left click plays along the ground, right click or Space lobs it. Hold A or D to aim left or right.</p><p><b>Bowling.</b> Point where it should land. Hold the button to run in, flick the mouse up at the line, let go. Flick at an angle to swing or spin it.</p></div><div class="ph"><p><b>Batting.</b> Drag with your left thumb to move the bat in line with the ball: only the blade counts. Tap HIT to play along the ground, LOB to go over the top.</p><p><b>Bowling.</b> Drag to pick the spot. Hold BOWL, flick up when the bar reaches green, let go. Flick at an angle to swing or spin it.</p></div><p><b>Runs.</b> After you hit it, <span class="pc1">click or press W</span><span class="ph1">tap RUN</span> to run, and again for more. Get home before the throw. The end wall is 4, over it is 6. Hit the x2 target and the runs double.</p><p><b>Street rules.</b> Break a window or land on a roof and you're out. If a window breaks, run from aunty. Each player can call one trial ball a match.</p></section></div></main>
-<section id="lobby" class="card" hidden><h2>Room code</h2><p id="code"></p><div class="row"><button id="copy" class="big">Copy code</button><button id="copyl" class="big alt">Copy link</button></div><p id="lt">Send either one to your friend. The match starts when they join.</p><button id="lback" class="plain">Cancel</button></section>
-<section id="toss" class="card low" hidden><p id="tt"></p><div class="row" id="tb"></div></section>
-<div id="hud"><div id="score"><p id="sn"></p><p id="sr"></p><p id="so"></p></div><p id="need" hidden><b></b> <span></span></p><ol id="log" aria-label="This over"></ol><p id="big" role="status"></p><p id="sub"></p><p id="tag"></p>
-<div id="bowlbar"><div class="seg" id="kind" role="group" aria-label="Delivery"><button data-v="0"><kbd>1</kbd> Pace</button><button data-v="1"><kbd>2</kbd> Spin</button></div><div id="meter"><i id="zone"></i><b id="pin"></b></div><button id="fld"><kbd>F</kbd> Field: <span></span></button></div><p id="hint"></p></div>
-<div id="pad"><button id="ball">BOWL</button><button id="lob">LOB</button><button id="hit">HIT</button><button id="run">RUN</button></div>
-<div id="chase" hidden><p></p><div><i></i></div></div><div id="trial" hidden><button class="big">Trial ball! Not out</button><p>Once a match. Press T or tap.</p></div>
-<button id="cog" aria-label="Pause and sound">Pause</button>
-<section id="set" class="card" role="dialog" aria-modal="true" aria-labelledby="sh" hidden><h2 id="sh">Paused</h2><label for="v1">Volume</label><input id="v1" type="range" min="0" max="1" step=".05"><label for="v2">Street sounds</label><input id="v2" type="range" min="0" max="1" step=".05"><button id="res" class="big">Back to the game</button><button id="quit" class="plain">Leave match</button></section>
-<div id="hold" role="status" hidden><b></b><span></span></div><section id="over" class="card low" hidden><h2 id="oh"></h2><p id="ot"></p><button id="again" class="big">Play again</button><button id="om" class="plain">Main menu</button></section>
-<script src="vendor/three.js"></script><script src="vendor/peerjs.js"></script><script src="js/sim.js?v=9"></script><script src="js/world.js?v=9"></script><script src="js/people.js?v=9"></script><script src="js/gfx.js?v=9"></script><script src="js/audio.js?v=9"></script><script src="js/life.js?v=9"></script><script src="js/net.js?v=9"></script><script src="js/win.js?v=9"></script><script src="js/main.js?v=9"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+    <title>Gully Cricket</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9ee4a' stroke='%23241a45' stroke-width='3'/%3E%3Cpath d='M3 13h26v6H3z' fill='%23e23a2e'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="1v1 street cricket in the browser. Bowl with a flick, bat with a swing, and mind the windows."
+    />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Thambi+2:wght@500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="style.css?v=10" />
+  </head>
+  <body data-s="menu">
+    <canvas id="c"></canvas>
+    <main id="menu">
+      <h1><span>Gully</span> Cricket</h1>
+      <div class="cols">
+        <section>
+          <h2>Play a friend</h2>
+          <label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player" />
+          <div class="duo">
+            <div>
+              <span class="lb" id="l3">Overs each</span>
+              <div class="seg" id="ov2" role="group" aria-labelledby="l3">
+                <button data-v="1">1</button><button data-v="2">2</button><button data-v="5">5</button>
+              </div>
+            </div>
+            <div>
+              <span class="lb" id="l5">Match</span>
+              <div class="seg" id="sr2" role="group" aria-labelledby="l5">
+                <button data-v="1">Single</button><button data-v="3">Best of 3</button>
+              </div>
+            </div>
+          </div>
+          <button id="host" class="big">Host a room</button>
+          <form id="jf">
+            <label for="cd">Or type a room code</label>
+            <div class="row">
+              <input
+                id="cd"
+                maxlength="5"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                placeholder="ABCDE"
+              /><button>Join</button>
+            </div>
+          </form>
+          <p id="err" role="alert"></p>
+        </section>
+        <section>
+          <h2>Practise</h2>
+          <span class="lb" id="l1">Computer player</span>
+          <div class="seg" id="lv" role="group" aria-labelledby="l1">
+            <button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button>
+          </div>
+          <div class="duo">
+            <div>
+              <span class="lb" id="l2">Overs each</span>
+              <div class="seg" id="ov" role="group" aria-labelledby="l2">
+                <button data-v="1">1</button><button data-v="2">2</button><button data-v="5">5</button>
+              </div>
+            </div>
+            <div>
+              <span class="lb" id="l4">Match</span>
+              <div class="seg" id="sr1" role="group" aria-labelledby="l4">
+                <button data-v="1">Single</button><button data-v="3">Best of 3</button>
+              </div>
+            </div>
+          </div>
+          <button id="solo" class="big alt">Play the computer</button>
+        </section>
+        <section class="how">
+          <h2>How to play</h2>
+          <dl>
+            <dt>Bat</dt>
+            <dd class="pc">Mouse moves the bat. Left click: along the ground. Right click or Space: lob. A or D: aim.</dd>
+            <dd class="ph">Drag to move the bat into line. HIT: along the ground. LOB: over the top.</dd>
+            <dt>Bowl</dt>
+            <dd class="pc">Pick a ball (1 to 7), point at a spot. Hold the button, flick up, let go in the green.</dd>
+            <dd class="ph">Pick a ball, drag to a spot. Hold BOWL, flick up, let go in the green.</dd>
+            <dt>Field</dt>
+            <dd class="pc">Click as the ring closes to catch. Left or right click picks the stumps to throw at.</dd>
+            <dd class="ph">Tap as the ring closes to catch. Two buttons pick the stumps to throw at.</dd>
+            <dt>Run</dt>
+            <dd class="pc">Click or press W after a hit. Again for one more.</dd>
+            <dd class="ph">Tap RUN after a hit. Again for one more.</dd>
+            <dt>Score</dt>
+            <dd>End wall 4. Over it 6. The x2 target doubles it.</dd>
+            <dt>Out</dt>
+            <dd>Windows and roofs too. Then run from aunty! One trial ball each.</dd>
+            <dt>Talk</dt>
+            <dd class="pc">Press C, then a number.</dd>
+            <dd class="ph">Tap Talk, pick a line.</dd>
+          </dl>
+        </section>
+      </div>
+    </main>
+    <section id="lobby" class="card" hidden>
+      <h2>Room code</h2>
+      <p id="code"></p>
+      <div class="row"><button id="copy" class="big">Copy code</button><button id="copyl" class="big alt">Copy link</button></div>
+      <p id="lt">Send either one to your friend. The match starts when they join.</p>
+      <button id="lback" class="plain">Cancel</button>
+    </section>
+    <section id="toss" class="card low" hidden>
+      <p id="ts"></p>
+      <p id="tt"></p>
+      <div class="row" id="tb"></div>
+    </section>
+    <div id="hud">
+      <div id="score">
+        <p id="sn"></p>
+        <p id="sr"></p>
+        <p id="so"></p>
+        <p id="sg"></p>
+      </div>
+      <p id="need" hidden><b></b> <span></span></p>
+      <ol id="log" aria-label="This over"></ol>
+      <p id="big" role="status"></p>
+      <p id="sub"></p>
+      <p id="tag"></p>
+      <div id="bowlbar">
+        <div id="kind" role="group" aria-label="Delivery">
+          <button data-v="0"><kbd>1</kbd> Normal</button>
+          <button data-v="1"><kbd>2</kbd> Yorker</button>
+          <button data-v="2"><kbd>3</kbd> Bouncer</button>
+          <button data-v="3"><kbd>4</kbd> Slower</button>
+          <button data-v="4"><kbd>5</kbd> Leg spin</button>
+          <button data-v="5"><kbd>6</kbd> Off spin</button>
+          <button data-v="6"><kbd>7</kbd> Wrong'un</button>
+        </div>
+        <div id="meter"><i id="zone"></i><b id="pin"></b></div>
+        <button id="fld"><kbd>F</kbd> Field: <span></span></button>
+      </div>
+      <p id="hint"></p>
+    </div>
+    <div id="grab" hidden><i></i><b></b><span></span></div>
+    <div id="ends" hidden>
+      <button data-v="1"><b>Near stumps</b><kbd>Left click</kbd><small></small></button
+      ><button data-v="2"><b>Far stumps</b><kbd>Right click</kbd><small></small></button>
+    </div>
+    <div id="pad">
+      <button id="ball">BOWL</button><button id="lob">LOB</button><button id="hit">HIT</button><button id="run">RUN</button>
+    </div>
+    <div id="chase" hidden>
+      <p></p>
+      <div><i></i></div>
+    </div>
+    <div id="trial" hidden>
+      <button class="big">Trial ball! Not out</button>
+      <p>Once a match. Press T or tap.</p>
+    </div>
+    <button id="cog" aria-label="Pause and sound">Pause</button>
+    <button id="tk" aria-expanded="false" aria-controls="tks"><kbd>C</kbd> Talk</button>
+    <div id="tks" role="group" aria-label="Reactions" hidden></div>
+    <section id="set" class="card" role="dialog" aria-modal="true" aria-labelledby="sh" hidden>
+      <h2 id="sh">Paused</h2>
+      <label for="v1">Volume</label><input id="v1" type="range" min="0" max="1" step=".05" /><label for="v2">Street sounds</label
+      ><input id="v2" type="range" min="0" max="1" step=".05" /><button id="mr"></button><button id="res" class="big">Back to the game</button
+      ><button id="quit" class="plain">Leave match</button>
+    </section>
+    <div id="hold" role="status" hidden><b></b><span></span></div>
+    <section id="over" class="card low" hidden>
+      <h2 id="oh"></h2>
+      <p id="ot"></p>
+      <p id="os"></p>
+      <p id="or"></p>
+      <p id="aw"></p>
+      <button id="again" class="big">Play again</button><button id="om" class="plain">Main menu</button>
+    </section>
+    <script src="vendor/three.js"></script>
+    <script src="vendor/peerjs.js"></script>
+    <script src="js/sim.js?v=10"></script>
+    <script src="js/world.js?v=10"></script>
+    <script src="js/people.js?v=10"></script>
+    <script src="js/gfx.js?v=10"></script>
+    <script src="js/audio.js?v=10"></script>
+    <script src="js/life.js?v=10"></script>
+    <script src="js/net.js?v=10"></script>
+    <script src="js/win.js?v=10"></script>
+    <script src="js/series.js?v=10"></script>
+    <script src="js/taunt.js?v=10"></script>
+    <script src="js/replay.js?v=10"></script>
+    <script src="js/bowl.js?v=10"></script>
+    <script src="js/bowlui.js?v=10"></script>
+    <script src="js/main.js?v=10"></script>
+  </body>
+</html>

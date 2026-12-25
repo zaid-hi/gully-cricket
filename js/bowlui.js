@@ -1,0 +1,359 @@
+// Bowling on screen: the picker, what gives each ball away, the catch ring, which stumps, and the messages for a friend.
+const RUNLEN = (spin) => (spin ? 1.5 : RUNUP), // spinners stroll in, and that much the batter may know
+  RUNMAX = 0.47; // the bar runs on this long past the line
+let DU = {},
+  HIST = [];
+const duelReset = () => (DU = { again: false, decoy: null, pt: 0, soon: undefined, v: undefined, end: 0 }),
+  goodFor = (k) => {
+    const l = RUNLEN(k > 3),
+      m = l + RUNMAX;
+    return { left: ((l - GOOD) / m) * 100 + '%', width: ((2 * GOOD) / m) * 100 + '%' };
+  };
+// the ball leaves the hand
+function duelGo(b, bats, circle) {
+  b.d.k = b.d.k | 0;
+  DU.again = HIST.length > 0 && HIST[HIST.length - 1] === b.d.k;
+  HIST.push(b.d.k);
+  b.ask = true;
+  if (bats) DU.decoy = decoyOf(b.d, DU.again || circle);
+}
+const bowling = () => !!G1 && !iBat() && ph === 'live' && !!ball && ball.phase === 'hit' && !ball.res;
+// before every physics step after the bat
+function duelStep() {
+  const b = ball;
+  if (b.pitched && !DU.pt) DU.pt = b.t;
+  if (b.phase !== 'hit' || b.res) return;
+  const bats = iBat();
+  if (DU.soon === undefined) DU.soon = foreCatch(b);
+  // the bowler never pressed
+  if (!bats && DU.v === undefined && (DU.soon || b.cup)) {
+    const over = DU.soon ? (b.n - DU.soon.n) * DT : 1;
+    if (over > catchWin(DU.soon ? DU.soon.ch : 0) + 0.06) grab(2);
+  }
+  const c = b.cup;
+  if (c && b.verdict === undefined && c.t >= 0.12) {
+    let v;
+    if (solo) v = bats ? (compHands(c.ch, level) ? 1 : 0) : DU.v;
+    else if (bats) {
+      v = DU.v;
+      if (v === undefined && c.t > clamp(0.45 + (net.ping * 1.6) / 1000, 0.5, 1.5)) v = 2;
+    } else if (DU.done && b.n >= DU.done.n) v = DU.done.v;
+    else if (c.t > 3) v = 2;
+    if (v !== undefined) {
+      b.verdict = v === 2 ? c.own : !!v;
+      if (!solo && bats) send({ k: 'held', i: ballNo, n: b.n, v: b.verdict ? 1 : 0 });
+    }
+  }
+  if (b.held > 0 && b.held <= DT * 1.5 && !b.sure && b.leg) {
+    if (solo) {
+      b.pick = bats ? compEnd(b, level) : DU.end;
+      b.sure = true;
+    } else if (bats) {
+      if (DU.end || DU.none || (b.windup || 0) > clamp(0.12 + (net.ping * 1.3) / 1000, 0.15, 0.6)) {
+        b.pick = DU.end;
+        b.sure = true;
+        send({ k: 'thrown', i: ballNo, n: b.n, v: b.pick });
+      }
+    } else {
+      if (!DU.end && !DU.none) {
+        DU.none = true;
+        send({ k: 'end', i: ballNo, v: 0 });
+      }
+      if (DU.thr ? b.n >= DU.thr.n : b.windup > 3) {
+        b.pick = DU.thr ? DU.thr.v : DU.end;
+        b.sure = true;
+      }
+    }
+  }
+}
+// short, hard catches play a little slower on both screens so there is time to see them
+function duelScale() {
+  const q = DU.soon;
+  if (!ball || !q || ball.cup || ball.res || ball.phase !== 'hit' || ball.n >= q.n) return 1;
+  return clamp(((q.n - q.from) * DT) / 0.85, 0.25, 1);
+}
+// v: 1 held, 0 dropped, 2 never pressed
+function grab(v) {
+  DU.v = v;
+  if (!solo) send({ k: 'grab', i: ballNo, v });
+}
+// the bowler clicked, tapped or pressed a key while the ball is in play. end: 1 near stumps, 2 far stumps
+function duelPress(end) {
+  if (!bowling() || held()) return false;
+  const q = DU.soon;
+  if (q && DU.v === undefined) {
+    if ((ball.n - q.from) * DT < 0.05 || stop > 0) return true;
+    const e = ((ball.n - q.n) * DT) / duelScale(),
+      ok = Math.abs(e) <= catchWin(q.ch);
+    grab(ok ? 1 : 0);
+    DU.say = ok ? 'Good hands!' : e < 0 ? 'Too early' : 'Too late';
+    DU.err = e;
+    ok ? snd.neat() : snd.click();
+    return true;
+  }
+  if (end && ball.leg && !ball.thrown && !ball.cup) {
+    DU.end = end;
+    if (!solo) send({ k: 'end', i: ballNo, v: end });
+    snd.click();
+  }
+  return true;
+}
+function duelMsg(m) {
+  if (!['grab', 'held', 'end', 'thrown'].includes(m.k)) return false;
+  if (!G1 || m.i !== ballNo || !Number.isFinite(m.v)) return true;
+  const v = clamp(m.v | 0, 0, 2);
+  if (iBat()) {
+    if (m.k === 'grab' && DU.v === undefined) DU.v = v;
+    else if (m.k === 'end') v ? (DU.end = v) : (DU.none = true);
+  } else if (Number.isFinite(m.n)) {
+    if (m.k === 'held') DU.done = { n: m.n | 0, v: v ? 1 : 0 };
+    else if (m.k === 'thrown') DU.thr = { n: m.n | 0, v };
+  }
+  return true;
+}
+// a soft tick for a good release or a good catch
+Sound.prototype.neat = function () {
+  if (!this.ok) return;
+  const t = this.x.currentTime,
+    o = this.out(0, 0.12);
+  this.tone(o, t, 1250, 0.09, 0.05, 1180);
+  this.tone(o, t + 0.045, 1870, 0.07, 0.07, 1840);
+};
+// ---------- what gives each ball away ----------
+// sling: arm out wide, tilt: body tips over, back and bend: leans back then folds, slow: arm speed
+const TELL = [
+  { sling: 0, tilt: 0, back: 0, bend: 0, slow: 1 },
+  { sling: 0.36, tilt: 0.04, back: 0, bend: 0.05, slow: 1.1 },
+  { sling: 0, tilt: 0, back: 0.3, bend: 0.42, slow: 1.1 },
+  { sling: 0.05, tilt: 0, back: 0, bend: -0.12, slow: 0.5 },
+  { sling: 0.42, tilt: 0.1, back: 0, bend: -0.1, slow: 0.75 },
+  { sling: -0.08, tilt: -0.14, back: 0, bend: -0.1, slow: 0.75 },
+  { sling: 0.12, tilt: 0.3, back: 0, bend: -0.1, slow: 0.75 },
+];
+// u: seconds since the ball left the hand, below 0 while the arm comes over
+function bowlPose(u, z, k) {
+  const T = TELL[k] || TELL[0],
+    w = u < 0 ? -u / LOAD : 0,
+    U = Math.max(0, u),
+    a = clamp((U / 0.26) * T.slow, 0, 1),
+    q = Math.PI * 0.5 + Math.pow(w, T.slow < 0.6 ? 0.6 : 1) * 2.2 - a * 2.6,
+    zz = z + Math.min(U * 3.4, 1.5),
+    up = Math.sin(q),
+    out = T.sling * Math.max(0, up) * (1 - 0.6 * a),
+    f = Math.sin(Math.min(1, U / 0.5) * Math.PI * 0.6),
+    st = clamp(U / 0.6, 0, 1);
+  return {
+    x: 0.7 + U * 0.35,
+    z: zz,
+    yaw: -0.1,
+    twist: 0.5 - a * 1.1,
+    tilt: T.tilt * (1 - w) * (1 - 0.5 * a),
+    lean: 0.12 - (0.18 + T.back) * w + (0.5 + T.bend) * f,
+    crouch: 0.06 + (0.1 + Math.max(0, T.bend) * 0.35) * a,
+    hands: [
+      V(1, lerp(1.6, 0.85, a), zz + 0.25 - 0.5 * a),
+      V(0.47 + a * 0.3 - out, 1.42 + up * 0.54 * (1 - 0.35 * Math.abs(T.sling)), zz + Math.cos(q) * 0.54),
+    ],
+    feet: [V(0.76, 0, z + 0.5), V(0.62, 0.02 + 0.25 * Math.sin(st * 3.14), z - 0.45 + st * 1.7)],
+  };
+}
+// how the ball sits in the fingers: slower ball deep at the back, spin out to one side
+const GRIP = [
+  [0, 0.05, 0.03],
+  [0, 0.05, 0.03],
+  [0, 0.05, 0.03],
+  [0, 0.03, -0.09],
+  [0.09, 0.03, 0],
+  [-0.09, 0.03, 0],
+  [0.03, 0.09, -0.05],
+];
+// ---------- pictures: spin swirl round the ball, curve arrow at the marker ----------
+let swirl, arrow;
+function duelBuild(scene, spot) {
+  const pic = (w, h, f, o) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: canvasTex(w, h, f),
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        ...o,
+      }),
+    );
+    m.visible = false;
+    scene.add(m);
+    return m;
+  };
+  // clockwise as the viewer sees it
+  swirl = pic(128, 128, (g) => {
+    g.clearRect(0, 0, 128, 128);
+    g.lineCap = 'round';
+    for (const [c, w] of [
+      ['#241a45', 17],
+      ['#fffaeb', 9],
+    ])
+      for (const s of [0, Math.PI]) {
+        g.strokeStyle = g.fillStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.arc(64, 64, 46, s, s + 1.7);
+        g.stroke();
+      }
+  });
+  arrow = pic(
+    128,
+    256,
+    (g) => {
+      g.clearRect(0, 0, 128, 256);
+      g.lineCap = g.lineJoin = 'round';
+      for (const [c, w] of [
+        ['#241a45', 34],
+        ['#fffaeb', 17],
+      ]) {
+        g.strokeStyle = c;
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(20, 236);
+        g.quadraticCurveTo(24, 100, 98, 48);
+        g.moveTo(52, 38);
+        g.lineTo(100, 46);
+        g.lineTo(92, 96);
+        g.stroke();
+      }
+    },
+    { depthTest: false },
+  );
+  arrow.renderOrder = 3;
+  // dark edge, so the yellow marker shows on the tan road
+  const e = new THREE.Mesh(
+    new THREE.RingGeometry(0.155, 0.285, 40),
+    new THREE.MeshBasicMaterial({ color: 0x241a45, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false }),
+  );
+  spot.add(e);
+  e.renderOrder = 1;
+  spot.renderOrder = 2;
+  spot.children[0].renderOrder = 2;
+}
+// which way it will bend with the hand as it is now, -1..1 in the ball's own terms
+function curveNow() {
+  let sx = 0;
+  const p = run && run.pts,
+    l = p && p[p.length - 1];
+  if (l) {
+    let i = p.length - 1;
+    while (i > 0 && l[0] - p[i - 1][0] < 90) i--;
+    const up = p[i][2] - l[2],
+      dx = l[1] - p[i][1],
+      d = Math.hypot(up, dx);
+    if (up > 0 && d > 0.02) DU.sx = dx / d;
+    sx = DU.sx || 0;
+  }
+  if (run && run.fl) sx = run.fl.sx;
+  const s = clamp(Math.abs(sx) * 1.7, 0, 1);
+  return kind === 4
+    ? 0.45 + 0.45 * s
+    : kind > 4
+      ? -0.4 - 0.45 * s
+      : clamp(-sx * 1.7, -1, 1) * (kind === 0 ? 1 : kind === 1 ? 0.35 : 0.25);
+}
+const gp = { x: 0, y: 0 };
+let gv;
+function onScreen(x, y, z) {
+  gv ||= V();
+  gv.set(x, y, z).project(cam);
+  gp.x = (gv.x * 0.5 + 0.5) * innerWidth;
+  gp.y = (0.5 - gv.y * 0.5) * innerHeight;
+  return gp;
+}
+let grabWas = '',
+  endWas = '';
+function duelDraw() {
+  const S = G1 && ball && ph === 'live' && ball.phase === 'bowl' && ball.d.spin > 0;
+  swirl.visible = !!S;
+  if (S) {
+    const c = ball.d.curl > 0 ? 1 : -1;
+    swirl.position.copy(ballM.position);
+    swirl.quaternion.copy(cam.quaternion);
+    // seen from the other end it turns the other way
+    const e = iBat() ? c : -c;
+    swirl.rotateZ(-e * ball.t * 15);
+    const z = 0.32 + 0.022 * cam.position.distanceTo(ballM.position);
+    swirl.scale.set(e * z, z, 1);
+    swirl.material.opacity = clamp(ball.t / 0.2, 0, 1) * 0.9;
+  }
+  const A = G1 && !iBat() && (ph === 'aim' || ph === 'run') && spot.visible,
+    c = A ? curveNow() : 0;
+  arrow.visible = Math.abs(c) > 0.08;
+  if (arrow.visible) {
+    const w = 0.45 + 1.05 * Math.abs(c);
+    arrow.rotation.x = -Math.PI / 2;
+    // flat on the road, its tail on the marker and its head towards the batter
+    arrow.scale.set(Math.sign(c) * w, -3.6, 1);
+    arrow.position.set(spot.position.x + (Math.sign(c) * w) / 2.8, 0.025, spot.position.z + 2.5);
+  }
+  // catch ring
+  const q = DU.soon,
+    on = bowling() && q && (DU.v === undefined || (DU.say && !ball.thrown && (ball.n - q.n) * DT < 0.45));
+  let t = '';
+  if (on) {
+    const left = ((q.n - ball.n) * DT) / duelScale(),
+      f = ball.f[q.i],
+      p = onScreen(f.x, 1.45, f.z),
+      hot = DU.v === undefined && Math.abs(left) <= catchWin(q.ch);
+    t = DU.v === undefined ? (hot ? 'NOW!' : (touch ? 'Tap' : 'Click') + ' to catch') : DU.say;
+    const g = $('#grab');
+    g.style.transform = `translate(${clamp(p.x, 80, innerWidth - 80)}px,${clamp(p.y, 110, innerHeight - 130)}px)`;
+    g.firstElementChild.style.transform = `scale(${DU.v === undefined ? 1 + clamp(left, -0.12, 1.1) * 2.6 : 1 - clamp(DU.err, -0.5, 0.15) * 2.6})`;
+    g.className = DU.v === 1 || hot ? 'hot' : DU.v === 0 ? 'bad' : '';
+  }
+  if (t !== grabWas) {
+    grabWas = t;
+    $('#grab').hidden = !t;
+    $('#grab').lastElementChild.textContent = t;
+  }
+  // which stumps to throw at
+  const go = bowling() && ball.leg && !ball.thrown && !ball.cup && !(q && DU.v === undefined),
+    k = go ? (DU.end || 0) + (ball.side ? 'n' : 'f') : '';
+  if (k !== endWas) {
+    endWas = k;
+    $('#ends').hidden = !k;
+    if (k)
+      for (const b of $('#ends').children) {
+        b.setAttribute('aria-pressed', +b.dataset.v === DU.end);
+        b.lastElementChild.textContent = (b.dataset.v === '1') === !!ball.side ? 'Running here' : '';
+      }
+  }
+}
+// ---------- picking ----------
+function duelPick(k) {
+  if (!G1 || iBat() || ph === 'run' || ph === 'live') return;
+  kind = k;
+  kinds();
+  document.activeElement?.blur();
+}
+function duelKinds() {
+  for (const b of $('#kind').children) b.classList.toggle('seen', HIST.length > 0 && HIST[HIST.length - 1] === +b.dataset.v);
+  Object.assign($('#zone').style, goodFor(kind));
+}
+function duelHint() {
+  const s = !touch;
+  if (HIST.length && HIST[HIST.length - 1] === kind) return 'Same ball again: the batter will see where it lands';
+  return (
+    [
+      'Flick harder for pace, at an angle for swing',
+      'Yorker, at the feet. Early is a full toss, late a half volley',
+      'Bouncer. Let go early and it sits up, late and it is too high',
+      'Slower ball. Let go on the line or it is not slow',
+      'Leg spin turns away from the batter. Angle the flick for more',
+      'Off spin turns in to the batter. Angle the flick for more',
+      "Wrong'un. Looks like leg spin, turns the other way",
+    ][kind] + (s ? '. Hold the button, flick up' : '. Hold BOWL, flick up')
+  );
+}
+document.querySelector('#ends').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button');
+  e.preventDefault();
+  if (b) duelPress(+b.dataset.v);
+});
+document.querySelector('#ends').addEventListener('contextmenu', (e) => e.preventDefault());
