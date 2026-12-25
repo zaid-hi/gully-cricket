@@ -17,45 +17,48 @@ function duelGo(b, bats, circle) {
   b.ask = true;
   if (bats) DU.decoy = decoyOf(b.d, DU.again || circle);
 }
-const bowling = () => !!G1 && !iBat() && ph === 'live' && !!ball && ball.phase === 'hit' && !ball.res;
+const bowling = () => !!G1 && catches() && ph === 'live' && !!ball && ball.phase === 'hit' && !ball.res;
 // before every physics step after the bat
 function duelStep() {
   const b = ball;
   if (b.pitched && !DU.pt) DU.pt = b.t;
   if (b.phase !== 'hit' || b.res) return;
-  const bats = iBat();
+  const mine = decides();
   if (DU.soon === undefined) DU.soon = foreCatch(b);
   // the bowler never pressed
-  if (!bats && DU.v === undefined && (DU.soon || b.cup)) {
+  if (catches() && DU.v === undefined && (DU.soon || b.cup)) {
     const over = DU.soon ? (b.n - DU.soon.n) * DT : 1;
     if (over > catchWin(DU.soon ? DU.soon.ch : 0) + 0.06) grab(2);
   }
   const c = b.cup;
   if (c && b.verdict === undefined && c.t >= 0.12) {
     let v;
-    if (solo) v = bats ? (compHands(c.ch, level) ? 1 : 0) : DU.v;
-    else if (bats) {
+    if (mine && DU.done) v = b.n >= DU.done.n ? DU.done.v : undefined; // the player who was settling this ball has gone
+    else if (mine && cpuCatch()) v = compHands(c.ch, lv()) ? 1 : 0;
+    else if (mine && catches()) v = DU.v;
+    else if (mine) {
       v = DU.v;
-      if (v === undefined && c.t > clamp(0.45 + (net.ping * 1.6) / 1000, 0.5, 1.5)) v = 2;
+      if (v === undefined && c.t > clamp(0.45 + (lagOf('catch') * 1.6) / 1000, 0.5, 1.5)) v = 2;
     } else if (DU.done && b.n >= DU.done.n) v = DU.done.v;
     else if (c.t > 3) v = 2;
     if (v !== undefined) {
       b.verdict = v === 2 ? c.own : !!v;
-      if (!solo && bats) send({ k: 'held', i: ballNo, n: b.n, v: b.verdict ? 1 : 0 });
+      if (!solo && mine) send({ k: 'held', i: ballNo, n: b.n, v: b.verdict ? 1 : 0 });
     }
   }
   if (b.held > 0 && b.held <= DT * 1.5 && !b.sure && b.leg) {
-    if (solo) {
-      b.pick = bats ? compEnd(b, level) : DU.end;
+    if (mine && (cpuCatch() || catches())) {
+      b.pick = cpuCatch() ? compEnd(b, lv()) : DU.end;
       b.sure = true;
-    } else if (bats) {
-      if (DU.end || DU.none || (b.windup || 0) > clamp(0.12 + (net.ping * 1.3) / 1000, 0.15, 0.6)) {
+      send({ k: 'thrown', i: ballNo, n: b.n, v: b.pick });
+    } else if (mine) {
+      if (DU.end || DU.none || (b.windup || 0) > clamp(0.12 + (lagOf('catch') * 1.3) / 1000, 0.15, 0.6)) {
         b.pick = DU.end;
         b.sure = true;
         send({ k: 'thrown', i: ballNo, n: b.n, v: b.pick });
       }
     } else {
-      if (!DU.end && !DU.none) {
+      if (catches() && !DU.end && !DU.none) {
         DU.none = true;
         send({ k: 'end', i: ballNo, v: 0 });
       }
@@ -102,7 +105,7 @@ function duelMsg(m) {
   if (!['grab', 'held', 'end', 'thrown'].includes(m.k)) return false;
   if (!G1 || m.i !== ballNo || !Number.isFinite(m.v)) return true;
   const v = clamp(m.v | 0, 0, 2);
-  if (iBat()) {
+  if (decides()) {
     if (m.k === 'grab' && DU.v === undefined) DU.v = v;
     else if (m.k === 'end') v ? (DU.end = v) : (DU.none = true);
   } else if (Number.isFinite(m.n)) {
@@ -284,7 +287,7 @@ function duelDraw() {
     swirl.scale.set(e * z, z, 1);
     swirl.material.opacity = clamp(ball.t / 0.2, 0, 1) * 0.9;
   }
-  const A = G1 && !iBat() && (ph === 'aim' || ph === 'run') && spot.visible,
+  const A = G1 && iBowl() && (ph === 'aim' || ph === 'run') && spot.visible,
     c = A ? curveNow() : 0;
   arrow.visible = Math.abs(c) > 0.08;
   if (arrow.visible) {
@@ -323,13 +326,13 @@ function duelDraw() {
     if (k)
       for (const b of $('#ends').children) {
         b.setAttribute('aria-pressed', +b.dataset.v === DU.end);
-        b.lastElementChild.textContent = (b.dataset.v === '1') === !!ball.side ? 'Running here' : '';
+        b.lastElementChild.textContent = T2 ? T2.runsTo(+b.dataset.v) : (b.dataset.v === '1') === !!ball.side ? 'Running here' : '';
       }
   }
 }
 // ---------- picking ----------
 function duelPick(k) {
-  if (!G1 || iBat() || ph === 'run' || ph === 'live') return;
+  if (!G1 || !iBowl() || ph === 'run' || ph === 'live') return;
   kind = k;
   kinds();
   document.activeElement?.blur();

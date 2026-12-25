@@ -22,8 +22,14 @@
       <div class="cols">
         <div class="where"><h2>Where to play</h2><div id="places"></div></div>
         <section>
-          <h2>Play a friend</h2>
-          <label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player" />
+          <h2>Play friends</h2>
+          <div class="duo nmr">
+            <div class="grow"><label for="nm">Your name</label><input id="nm" maxlength="14" autocomplete="off" placeholder="Player" /></div>
+            <div>
+              <span class="lb" id="l6">Room</span>
+              <div class="seg" id="pl" role="group" aria-labelledby="l6"><button data-v="2">1v1</button><button data-v="4">2v2</button></div>
+            </div>
+          </div>
           <div class="duo">
             <div>
               <span class="lb" id="l3">Overs each</span>
@@ -91,6 +97,9 @@
             <dt>Run</dt>
             <dd class="pc">Click or press W after a hit. Again for one more.</dd>
             <dd class="ph">Tap RUN after a hit. Again for one more.</dd>
+            <dt>2v2</dt>
+            <dd class="pc">Either batter calls a run. Partner: click for yes, right click or S for no.</dd>
+            <dd class="ph">Either batter calls a run. Partner taps YES or NO.</dd>
             <dt>Score</dt>
             <dd>End wall 4. Over it 6. The x2 target doubles it.</dd>
             <dt>Out</dt>
@@ -107,6 +116,15 @@
       <p id="code"></p>
       <div class="row"><button id="copy" class="big">Copy code</button><button id="copyl" class="big alt">Copy link</button></div>
       <p id="lt">Send either one to your friend. The match starts when they join.</p>
+      <p id="lset"></p>
+      <div id="sides" hidden></div>
+      <div id="lvb" hidden>
+        <span class="lb" id="l7">Computer players</span>
+        <div class="seg" id="lv2" role="group" aria-labelledby="l7">
+          <button data-v="0">Easy</button><button data-v="1">Medium</button><button data-v="2">Hard</button>
+        </div>
+      </div>
+      <button id="go2" class="big" hidden>Start the match</button>
       <button id="lback" class="plain">Cancel</button>
     </section>
     <section id="toss" class="card low" hidden>
@@ -120,6 +138,7 @@
         <p id="sn"></p>
         <p id="sr"></p>
         <p id="so"></p>
+        <p id="on" hidden></p>
         <p id="sg"></p>
       </div>
       <p id="need" hidden><b></b> <span></span></p>
@@ -147,6 +166,12 @@
       <button data-v="1"><b>Near stumps</b><kbd>Left click</kbd><small></small></button
       ><button data-v="2"><b>Far stumps</b><kbd>Right click</kbd><small></small></button>
     </div>
+    <div id="ask2" hidden>
+      <p role="status"></p>
+      <div><i></i></div>
+      <button data-v="0"><b>NO, STAY</b><kbd>Right click or S</kbd></button
+      ><button data-v="1"><b>YES, RUN</b><kbd>Click or W</kbd></button>
+    </div>
     <div id="pad">
       <button id="ball">BOWL</button><button id="lob">LOB</button><button id="hit">HIT</button><button id="run">RUN</button>
     </div>
@@ -168,6 +193,7 @@
       ><button id="quit" class="plain">Leave match</button>
     </section>
     <div id="hold" role="status" hidden><b></b><span></span></div>
+    <button id="sub2" class="big" hidden></button>
     <section id="over" class="card low" hidden>
       <h2 id="oh"></h2>
       <p id="ot"></p>
@@ -177,28 +203,31 @@
       <button id="again" class="big">Play again</button>
       <button id="move" class="plain">Change place</button>
       <div id="places2" hidden></div>
+      <button id="tolob" class="plain" hidden>Change teams</button>
       <button id="om" class="plain">Main menu</button>
     </section>
     <script src="vendor/three.js"></script>
     <script src="vendor/peerjs.js"></script>
-    <script src="js/sim.js?v=13"></script>
-    <script src="js/places.js?v=13"></script>
-    <script src="js/world.js?v=13"></script>
-    <script src="js/placeart.js?v=13"></script>
-    <script src="js/terrace.js?v=13"></script>
-    <script src="js/people.js?v=13"></script>
-    <script src="js/gfx.js?v=13"></script>
-    <script src="js/audio.js?v=13"></script>
-    <script src="js/life.js?v=13"></script>
-    <script src="js/net.js?v=13"></script>
-    <script src="js/win.js?v=13"></script>
-    <script src="js/placeui.js?v=13"></script>
-    <script src="js/series.js?v=13"></script>
-    <script src="js/taunt.js?v=13"></script>
-    <script src="js/replay.js?v=13"></script>
-    <script src="js/bowl.js?v=13"></script>
-    <script src="js/bowlui.js?v=13"></script>
-    <script src="js/feel.js?v=13"></script>
-    <script src="js/main.js?v=13"></script>
+    <script src="js/sim.js?v=14"></script>
+    <script src="js/places.js?v=14"></script>
+    <script src="js/world.js?v=14"></script>
+    <script src="js/placeart.js?v=14"></script>
+    <script src="js/terrace.js?v=14"></script>
+    <script src="js/people.js?v=14"></script>
+    <script src="js/gfx.js?v=14"></script>
+    <script src="js/audio.js?v=14"></script>
+    <script src="js/life.js?v=14"></script>
+    <script src="js/lobby.js?v=14"></script>
+    <script src="js/net.js?v=14"></script>
+    <script src="js/win.js?v=14"></script>
+    <script src="js/placeui.js?v=14"></script>
+    <script src="js/series.js?v=14"></script>
+    <script src="js/taunt.js?v=14"></script>
+    <script src="js/replay.js?v=14"></script>
+    <script src="js/bowl.js?v=14"></script>
+    <script src="js/bowlui.js?v=14"></script>
+    <script src="js/team.js?v=14"></script>
+    <script src="js/feel.js?v=14"></script>
+    <script src="js/main.js?v=14"></script>
   </body>
 </html>

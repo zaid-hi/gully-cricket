@@ -61,7 +61,8 @@ const replay = (() => {
     end: false,
   });
   function setup() {
-    P = [...batter, ...men];
+    P = T2 ? T2.cast() : [...batter, ...men];
+    last = best = match = null;
     wide_ = 11 + (stumps.length + farS.length) * 7;
     for (const p of P) wide_ += p.body.skeleton.bones.length * 8;
     A = [tape(), tape()];
@@ -76,6 +77,7 @@ const replay = (() => {
     const c = (last = A[0] === best ? A[1] : A[0]);
     c.fn = c.bc = c.ec = c.score = 0;
     c.ball = ball;
+    c.P = P = T2 ? T2.cast() : P;
     c.env = env;
     c.res = null;
     c.cap = '';
@@ -321,7 +323,7 @@ const replay = (() => {
         a += 7;
         b += 7;
       }
-    for (const p of P) {
+    for (const p of c.P) {
       p.g.visible = true;
       p.g.position.y = 0;
       for (const m of p.body.skeleton.bones) {
@@ -333,6 +335,7 @@ const replay = (() => {
       }
       p.ball.center.set(p.chest.position.x, 0.9, p.chest.position.z);
     }
+    if (T2) T2.stage(c.P);
   }
   function streak(c, t) {
     const G = trail.geometry.attributes,
@@ -545,7 +548,7 @@ const replay = (() => {
   }
   // at the top of every draw. True when it drew the picture itself
   function frame(dt) {
-    if (!A) setup();
+    if (!A || P.length !== (T2 ? 6 : 5)) setup();
     if (ph === 'over' && btnOf !== G1) {
       btnOf = G1;
       btn.hidden = !can || !best || match !== G1;

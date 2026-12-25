@@ -13,10 +13,11 @@ const TAUNTS = [
 
 class Taunts {
   constructor() {
-    this.q = [null, null]; // waiting, one per player
-    this.at = [new THREE.Vector3(), new THREE.Vector3()];
-    this.up = [0, 0]; // seconds each bubble has left
-    this.i = [0, 0];
+    this.q = [null, null, null, null]; // waiting, one per player
+    this.at = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    this.up = [0, 0, 0, 0]; // seconds each bubble has left
+    this.i = [0, 0, 0, 0];
+    this.last = [];
     this.open = false;
     this.mine = this.heard = this.bot = -1e9;
     this.botT = 0;
@@ -55,7 +56,7 @@ class Taunts {
       try {
         localStorage.gullyHush = this.mute ? '1' : '0';
       } catch (e) {}
-      if (this.mute) this.drop(other(me));
+      if (this.mute) for (let i = 0; i < 4; i++) if (i !== mySlot()) this.drop(i);
       this.label();
     };
     this.label();
@@ -110,15 +111,17 @@ class Taunts {
     this.mine = n;
     this.show(false);
     snd.start();
-    this.q[me] = i;
+    this.q[mySlot()] = i;
     send({ k: 'tn', i });
     if (solo && Math.random() < 0.45) this.reply(TAUNT_BACK[i], 1.4 + Math.random());
   }
   recv(m) {
     const n = performance.now();
-    if (this.mute || !inMatch() || !Number.isInteger(m.i) || !TAUNTS[m.i] || n - this.heard < 2500) return;
-    this.heard = n;
-    this.q[other(me)] = m.i;
+    if (this.mute || !inMatch() || !Number.isInteger(m.i) || !TAUNTS[m.i]) return;
+    const f = T2 ? m.z : other(me);
+    if (n - (this.last[f] ?? this.heard) < 2500) return;
+    this.last[f] = n;
+    this.q[f] = m.i;
   }
   reply(L, wait) {
     const n = performance.now();
@@ -137,17 +140,20 @@ class Taunts {
   }
   drop(i) {
     this.q[i] = null;
-    if (this.up[i] > 0) life.hush('p' + i);
+    if (this.up[i] > 0) life.hush(this.tone(i));
     this.up[i] = 0;
   }
   clear() {
     this.show(false);
     this.botT = 0;
-    this.drop(0);
-    this.drop(1);
+    for (let i = 0; i < 4; i++) this.drop(i);
+  }
+  // the bubble's colour, by side
+  tone(i) {
+    return T2 ? 'q' + i : 'p' + i;
   }
   head(i) {
-    const P = batter[i];
+    const P = T2 ? T2.body[i] : batter[i];
     return this.at[i].copy(P.head.position).add(P.g.position).setY(P.head.position.y + P.g.position.y + 0.26);
   }
   tick(dt) {
@@ -158,7 +164,7 @@ class Taunts {
     }
     this.busy = L;
     if (this.botT > 0 && (this.botT -= dt) <= 0) this.q[other(me)] = this.next;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (T2 ? 4 : 2); i++) {
       if (this.up[i] > 0) {
         this.head(i);
         this.up[i] -= dt;
@@ -173,13 +179,13 @@ class Taunts {
       const n = (this.i[i] = this.q[i]);
       this.q[i] = null;
       this.up[i] = 2.1;
-      life.say(TAUNTS[n][0], this.at[i], 2.1, 'p' + i);
+      life.say(TAUNTS[n][0], this.at[i], 2.1, this.tone(i));
       this.sound(n, i);
     }
   }
   sound(n, i) {
     if (!snd.ok) return;
-    snd.voice(snd.out(i === me ? 0.12 : -0.12, 0.5), snd.x.currentTime + 0.01, {
+    snd.voice(snd.out(i === mySlot() ? 0.12 : -0.12, 0.5), snd.x.currentTime + 0.01, {
       f: (i ? 172 : 205) * (0.96 + Math.random() * 0.08),
       k: i ? 0.98 : 1.06,
       g: 0.2,

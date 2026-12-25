@@ -245,12 +245,13 @@ class Ball {
   runner() {
     if (!this.leg) return;
     const t = this.prog * RUNT;
-    this.prog += (DT / RUNT) * (t < 0.3 ? 0.55 + t * 1.8 : 1.05);
+    this.prog += (DT / RUNT) * (t < 0.3 ? 0.55 + t * 1.8 : 1.05) * (this.hurry || 1);
     if (this.prog >= 1) {
       this.runs++;
       this.side ^= 1;
       this.prog = 0;
       this.leg = 0;
+      this.hurry = 1;
       this.say('home');
       if (this.want && (this.ask || (!this.thrown && !this.held))) {
         this.leg = 1;
@@ -301,7 +302,7 @@ class Ball {
         p.y = lerp(1.5, 0.45, k) + q.T * q.T * 1.6 * 4 * k * (1 - k) * 0.6;
         if (k === 1) {
           q.done = 1;
-          if (q.ok && this.leg && q.to === (this.side ? 0 : -17)) {
+          if (q.ok && this.leg && (this.both || q.to === (this.side ? 0 : -17))) {
             this.gone = true;
             this.say('stumps', { vx: 0, vy: 1, vz: q.to ? -9 : 9, far: !!q.to });
             this.end({ out: true, runs: this.runs, how: 'run out' });

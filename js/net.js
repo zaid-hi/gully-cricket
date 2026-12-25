@@ -1,6 +1,6 @@
 // Two browsers talk to each other directly. PeerJS's free public service only introduces them.
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ',
-  PRE = 'gully-cricket-10-';
+  PRE = 'gully-cricket-11-';
 const cleanName = (n, d) =>
   String(n || '')
     .replace(/[^\p{L}\p{N} ._'-]/gu, '')
@@ -12,6 +12,8 @@ class Net {
     this.reset();
   }
   reset() {
+    if (this.hub) this.hub.close(); // 2v2 host: see lobby.js
+    this.hub = null;
     this.peer = this.c = this.fast = null;
     this.isHost = false;
     this.code = '';
@@ -48,7 +50,7 @@ class Net {
         ? new Error('Could not reach the matching service. Check your internet and try again.')
         : e;
   }
-  async host(name) {
+  async host(name, four) {
     this.leave();
     const me = (this.tok = {});
     this.name = name;
@@ -68,6 +70,10 @@ class Net {
     this.peer = p;
     this.code = code;
     this.isHost = true;
+    if (four) {
+      this.hub = new Hub(this);
+      this.ok = true;
+    }
     p.on('error', () => {});
     p.on('disconnected', () =>
       setTimeout(() => {
@@ -76,6 +82,10 @@ class Net {
     );
     p.on('connection', (c) => {
       c.on('open', () => {
+        if (this.hub) {
+          this.hub.accept(c);
+          return;
+        }
         if (this.c && this.c !== c) {
           c.send({ k: 'full' });
           setTimeout(() => c.close(), 500);
@@ -169,7 +179,11 @@ class Net {
         this.yes();
         this.on.ready();
       } else if (m.k === 'full') {
-        this.no && this.no('That match already has two players.');
+        this.no && this.no(m.n === 4 ? 'That room is full. Four people are already in it.' : 'That match already has two players.');
+      } else if (m.k === 's2' && !this.ok && !this.isHost) {
+        this.ok = true;
+        this.yes();
+        this.on.four(m);
       } else if (m.k === 'pi') this.tx({ k: 'po', t: m.t });
       else if (m.k === 'po') {
         const r = performance.now() - m.t;
@@ -195,11 +209,19 @@ class Net {
     }, 1000);
   }
   tx(m) {
+    if (this.hub) {
+      this.hub.tx(m);
+      return;
+    }
     try {
       if (this.c && this.c.open) this.c.send(m);
     } catch (e) {}
   }
   state(d) {
+    if (this.hub) {
+      this.hub.state(d);
+      return;
+    }
     const f = this.fast;
     if (f && f.readyState === 'open') {
       if (f.bufferedAmount < 4000) f.send(JSON.stringify(d));
