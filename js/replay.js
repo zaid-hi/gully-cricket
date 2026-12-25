@@ -487,6 +487,7 @@ const replay = (() => {
     const c = pl.c;
     pose(c, pl.t);
     ballAt(c, pl.t, p1);
+    ghost.visible = false;
     ballM.visible = blob.visible = trail.visible = true;
     ballM.position.copy(p1);
     ballM.scale.setScalar(1); // live play squashes it and enlarges it far away

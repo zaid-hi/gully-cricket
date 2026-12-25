@@ -315,6 +315,16 @@ class Sound {
     this.tone(o, t, 520, 0.12, 0.05, 400);
     this.hiss(o, t, 'lowpass', 1800, 0.7, 0.06, 0.01);
   }
+  // a run completed: one soft wooden note, a step higher for each run of the same ball
+  run(n) {
+    if (!this.ok) return;
+    const t = this.x.currentTime,
+      o = this.out(0, 0.35),
+      f = [392, 440, 523, 587, 659, 784][clamp(n - 1, 0, 5)];
+    this.tone(o, t, f, 0.2, 0.2);
+    this.tone(o, t, f * 3.93, 0.045, 0.05);
+    this.hiss(o, t, 'lowpass', 1500, 0.7, 0.07, 0.01);
+  }
   // street drums, for boundaries and wickets
   // a far-off firework, kept soft
   cracker(pan = 0) {
@@ -330,41 +340,37 @@ class Sound {
     const t = this.x.currentTime + 0.16,
       o = this.out(0, 0.5);
     o.gain.value = 0.5;
-    const lo = (d, g) => {
-        this.tone(o, t + d, 128, 0.6 * g, 0.2, 66);
+    const j = 0.94 + Math.random() * 0.12,
+      lo = (d, g) => {
+        this.tone(o, t + d, 128 * j, 0.6 * g, 0.2, 66 * j);
         this.hiss(o, t + d, 'lowpass', 500, 0.7, 0.2 * g, 0.03);
       },
       hi = (d, g) => {
-        this.tone(o, t + d, 430, 0.2 * g, 0.055, 330);
+        this.tone(o, t + d, 430 * j, 0.2 * g, 0.055, 330 * j);
         this.hiss(o, t + d, 'bandpass', 1500, 1.2, 0.32 * g, 0.035);
       };
     const b = 0.105;
-    [
-      [0, 1, 0],
-      [1, 0, 0.6],
-      [2, 0, 0.8],
-      [3, 1, 0],
-      [4, 0, 0.9],
-      [5, 0, 0.5],
-      [6, 1, 1],
-    ]
-      .concat(
-        big
-          ? [
-              [7, 0, 0.6],
-              [8, 1, 0],
-              [9, 0, 0.7],
-              [10, 0, 0.9],
-              [11, 1, 0],
-              [11.5, 0, 0.7],
-              [12, 1, 1],
-            ]
-          : [],
-      )
-      .forEach(([k, l, h]) => {
-        if (l) lo(k * b, l);
-        if (h) hi(k * b, h);
+    // a different short pattern from last time: l low drum, h high drum, by step
+    const L = [
+        ['x..x..x', '.68.95x'],
+        ['x...x.x', '.7.7.8x'],
+        ['x.x..xx', '...87.9'],
+      ],
+      M = [
+        ['.x..x', '6.79.7x'],
+        ['x.x.x', '.7.7988'],
+        ['..x.x', '87.8.9x'],
+      ],
+      p = (this.beat = ((this.beat ?? 0) + 1 + ((Math.random() * 2) | 0)) % 3),
+      v = (s, i) => (s[i] === 'x' ? 1 : +s[i] / 10 || 0),
+      seq = Array.from({ length: big ? 14 : 7 }, (_, i) => {
+        const [a, c] = i < 7 ? L[p] : M[p];
+        return [i, v(a, i % 7), v(c, i % 7)];
       });
+    seq.forEach(([k, l, h]) => {
+      if (l) lo(k * b, l);
+      if (h) hi(k * b, h);
+    });
     this.claps(big ? 1.7 : 1);
   }
   claps(d) {

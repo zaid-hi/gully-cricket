@@ -370,7 +370,11 @@ const FEEL = (() => {
     q.lean = m(6, 0.22 + 0.03 * set) + 0.14 * low * (on ? 1 - step(st, 0.2, 0.42) : 1);
     q.tilt = m(1, 0) * 0.6;
     const F = q.feet;
-    F[0].set(fx - 0.02 + m(7, 0) + (on ? (sw.steer || 0) * 0.07 * w : 0), m(9, 0.05 * press * (1 - set * 0.4)) + hop, BATZ - 0.24 + m(8, 0));
+    F[0].set(
+      fx - 0.02 + m(7, 0) + (on ? (sw.steer || 0) * 0.07 * w : 0),
+      m(9, 0.05 * press * (1 - set * 0.4)) + hop,
+      BATZ - 0.24 + m(8, 0),
+    );
     F[1].set(fx + 0.02, m(11, 0) * 0.075 + (planted.up ? hop * 0.6 : 0), BATZ + 0.27 + m(10, 0.05 * press));
     q.t0 = 0;
     q.t1 = m(11, 0) * 0.75;
@@ -440,7 +444,10 @@ const FEEL = (() => {
           if (ball.res.out) L.set(q.x - 0.4, 0.2, q.z - 1.6);
           batH.copy(q.hands[1]);
           batH.y += 0.06;
-          at(batD, q, 0.12, 0, 0).sub(_v.set(q.x, 0, q.z)).setY(-1).normalize();
+          at(batD, q, 0.12, 0, 0)
+            .sub(_v.set(q.x, 0, q.z))
+            .setY(-1)
+            .normalize();
           at(batN, q, 1, 0, 0).sub(_v.set(q.x, 0, q.z));
         }
       }
@@ -594,7 +601,13 @@ const FEEL = (() => {
         q.twist = -0.55 * step(h, 0, 0.5);
         q.crouch = 0.05 + 0.05 * wait;
         if (!wait) {
-          at(q.feet[0], q, lerp(0.22, 0.62, kick), 0.06, lerp(0.5, 0.3, kick) * step(h, 0, 0.35) * (1 - step(h, 0.8, 1)) + q.y * 0.5);
+          at(
+            q.feet[0],
+            q,
+            lerp(0.22, 0.62, kick),
+            0.06,
+            lerp(0.5, 0.3, kick) * step(h, 0, 0.35) * (1 - step(h, 0.8, 1)) + q.y * 0.5,
+          );
           at(q.feet[1], q, lerp(-0.45, -0.22, h), -0.08, 0.3 * up);
           q.t0 = -0.35 * kick;
           q.t1 = 0.5 * up;
@@ -642,7 +655,8 @@ const FEEL = (() => {
         }
         if (b) q.look.set(b.x, Math.max(0.3, b.y), b.z);
         // turn to follow a ball that has gone past
-        if (b && ball.phase === 'hit') q.yaw = toward(0, Math.atan2(b.x - q.x, b.z - q.z), Math.max(end, step(ball.after, 0.15, 0.7)) * (v > 0.75 ? 0.5 : 1));
+        if (b && ball.phase === 'hit')
+          q.yaw = toward(0, Math.atan2(b.x - q.x, b.z - q.z), Math.max(end, step(ball.after, 0.15, 0.7)) * (v > 0.75 ? 0.5 : 1));
         if (tag === 'watch') q.yaw = toward(s.yaw, q.yaw, damp(6, dt));
       }
     }
@@ -802,7 +816,8 @@ const FEEL = (() => {
         tau = 0.06;
       } else {
         // a high one coming down: get under it, hands up early
-        const high = !ball.bounced && !ball.touch && b.y > 1.7 && gd < 1.6 && f.go && f.go.t < 0.9 && Math.hypot(b.x - f.x, b.z - f.z) < 16;
+        const high =
+          !ball.bounced && !ball.touch && b.y > 1.7 && gd < 1.6 && f.go && f.go.t < 0.9 && Math.hypot(b.x - f.x, b.z - f.z) < 16;
         if (s.sp > 0.45) {
           gait(s, s.sp, sdt);
           q.lean += clamp((4.7 - f.run) / 4.7, 0, 1) * 0.22;
@@ -1109,7 +1124,8 @@ const FEEL = (() => {
       zip = calm ? 0 : q;
       if (!h.block && !h.edge && h.q > 0.5) world.puff(shown.x - 0.6, 0.04, BATZ - 0.3, 4, 0xe3cfae, 0.1, 0.9);
     } else if (e.k === 'ground' && e.s > 2) squash(0, 1, 0, clamp(e.s * 0.03, 0.08, 0.34));
-    else if (e.k === 'wall' && e.s > 3) squash(Math.abs(e.x) > HALF - 0.2 ? 1 : 0, 0, Math.abs(e.x) > HALF - 0.2 ? 0 : 1, clamp(e.s * 0.02, 0.08, 0.3));
+    else if (e.k === 'wall' && e.s > 3)
+      squash(Math.abs(e.x) > HALF - 0.2 ? 1 : 0, 0, Math.abs(e.x) > HALF - 0.2 ? 0 : 1, clamp(e.s * 0.02, 0.08, 0.3));
     else if (e.k === 'catch' || e.k === 'gather') {
       const i = ball.f.indexOf(ball.holder),
         s = FS[i];
@@ -1146,8 +1162,13 @@ const FEEL = (() => {
   // called once the ball has been placed for this frame
   function drawBall(m, dt) {
     // far up the street it is drawn a little bigger, so it can always be seen
-    const far = m.position.distanceTo(cam.position) * Math.tan((cam.fov * PI) / 360) * 0.0065,
-      g = ball.phase === 'hit' && (ph === 'live' || pt < SIX) ? clamp(far / R, 1, 3.2) : ball.phase === 'bowl' && bats() ? clamp((far / R) * 1.25, 1, 2.1) : 1;
+    const far = m.position.distanceTo(cam.position) * Math.tan((cam.fov * PI) / 360) * 0.0105,
+      g =
+        ball.phase === 'hit' && (ph === 'live' || pt < SIX)
+          ? clamp(far / R, 1, 4.2)
+          : ball.phase === 'bowl' && bats()
+            ? clamp((far / R) * 0.78, 1, 2.1)
+            : 1;
     m.scale.setScalar(lerp(m.scale.x, g, damp(12, dt)));
     if (ballOff.lengthSq() > 1e-6) {
       m.position.add(ballOff);
@@ -1336,5 +1357,19 @@ const FEEL = (() => {
     planted.x = null;
     for (const s of FS) s.tag = null;
   };
-  return { batsman, bowler, men: men_, event, view, lens, cut: cutNow, ball: drawBall, reset, forget, get six() { return six; } };
+  return {
+    batsman,
+    bowler,
+    men: men_,
+    event,
+    view,
+    lens,
+    cut: cutNow,
+    ball: drawBall,
+    reset,
+    forget,
+    get six() {
+      return six;
+    },
+  };
 })();

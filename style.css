@@ -50,11 +50,60 @@ button {
   border-radius: 8px;
   font-weight: 700;
 }
+button {
+  transition:
+    scale 0.16s cubic-bezier(0.3, 1.7, 0.5, 1),
+    background-color 0.12s;
+}
 button:hover {
   background: #fff;
 }
-button:active {
-  transform: translateY(2px);
+@media (hover: hover) {
+  button:hover:enabled {
+    scale: 1.03;
+  }
+}
+button:active:enabled {
+  scale: 0.95;
+  transition-duration: 0.05s;
+}
+.card:not([hidden]) {
+  animation: cardpop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes cardpop {
+  0% {
+    opacity: 0;
+    scale: 0.94;
+  }
+  60%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+#sr {
+  transform-origin: left center;
+}
+#sr.up {
+  animation: srup 0.32s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes srup {
+  0% {
+    scale: var(--by, 1.2);
+    color: #fff;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  button:hover:enabled,
+  button:active:enabled {
+    transition: none;
+    scale: none;
+  }
+  .card:not([hidden]),
+  #sr.up {
+    animation: none;
+  }
 }
 :focus-visible {
   outline: 3px solid var(--sea);

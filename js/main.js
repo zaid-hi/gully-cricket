@@ -13,6 +13,7 @@ let world,
   aunty,
   bat,
   ballM,
+  ghost,
   blob,
   trail,
   ring,
@@ -102,6 +103,19 @@ function build() {
     ),
   );
   ballM.castShadow = true;
+  // drawn only where something is in front of the ball, so it is never lost behind the runner
+  ghost = new THREE.Mesh(
+    new THREE.SphereGeometry(0.052, 16, 10),
+    new THREE.MeshBasicMaterial({
+      color: 0xfff27a,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      depthFunc: THREE.GreaterDepth,
+    }),
+  );
+  ghost.renderOrder = 6;
+  ballM.add(ghost);
   scene.add(ballM);
   ballLook();
   blob = new THREE.Mesh(
@@ -144,6 +158,7 @@ function build() {
   );
   trail.frustumCulled = false;
   trail.p = [];
+  trail.old = [];
   scene.add(trail);
   // stumps on bricks, both ends
   const mk = (x, y, z, bail) => {
@@ -212,7 +227,7 @@ function build() {
         g.fillStyle = '#241a45';
         g.textAlign = 'center';
         g.font = '800 84px "Baloo Thambi 2",sans-serif';
-        g.fillText('x2', 128, 158);
+        g.fillText('+4', 128, 158);
       }),
       transparent: true,
     }),
@@ -547,7 +562,8 @@ function tossTop() {
     n = [names[me], names[other(me)]],
     L = rivals.line(n);
   $('#ts').textContent =
-    (S.n > 1 ? `Best of 3, match ${S.played + 1}` + (S.played ? ': ' + S.long(names) : '') + '\n' : '') + (L && 'All matches: ' + L);
+    (S.n > 1 ? `Best of 3, match ${S.played + 1}` + (S.played ? ': ' + S.long(names) : '') + '\n' : '') +
+    (L && 'All matches: ' + L);
 }
 function tossUI(t, b) {
   show('#toss', true);
@@ -749,11 +765,21 @@ function swing(loft) {
   const f = helpTo(ball.see, DU.decoy, aim, ball.pitched ? ball.t - DU.pt : -1),
     n = Math.hypot(aim.x - f.x, aim.y - f.y),
     k = touch ? (n < 0.9 ? 0.75 : 0.35) : n < 0.6 ? 0.6 : 0,
-    s = { x0: shown.x, y0: shown.y, x: lerp(aim.x, f.x, touch ? Math.max(k, n < 0.6 ? 0.9 : 0) : k), y: lerp(aim.y, f.y, k), t: ball.t - HEAD, h: HEAD, loft: !!loft };
+    s = {
+      x0: shown.x,
+      y0: shown.y,
+      x: lerp(aim.x, f.x, touch ? Math.max(k, n < 0.6 ? 0.9 : 0) : k),
+      y: lerp(aim.y, f.y, k),
+      t: ball.t - HEAD,
+      h: HEAD,
+      loft: !!loft,
+    };
   s.steer = touch ? touchSteer(aim.x - f.x, loft) : steer;
   ball.setSwing(s);
   send({ k: 'sw', s });
 }
+// a run called just before the ball is hit still counts
+let early = 0;
 function doRun() {
   if (held()) return;
   if (ph === 'chase') {
@@ -764,7 +790,10 @@ function doRun() {
     T2.press();
     return;
   }
-  if (ph === 'live' && ball && iBat() && ball.go()) send({ k: 'go', n: ball.n });
+  if (ph === 'live' && ball && iBat()) {
+    if (ball.phase === 'bowl') early = performance.now();
+    else if (ball.go()) send({ k: 'go', n: ball.n });
+  }
 }
 function finish(res) {
   if (ph !== 'live') return;
@@ -810,9 +839,9 @@ function finish(res) {
               ? ball.low > 0
                 ? 'Nobody can climb up there'
                 : 'Ball is gone, lost in the street'
-            : res.how === 'run out' && res.runs
-              ? `${res.runs} ${res.runs === 1 ? 'run' : 'runs'} counted`
-              : '',
+              : res.how === 'run out' && res.runs
+                ? `${res.runs} ${res.runs === 1 ? 'run' : 'runs'} counted`
+                : '',
       1,
     );
     if (!mine || solo) snd.drums(0);
@@ -822,7 +851,7 @@ function finish(res) {
     banner(six ? 'SIX!' : 'FOUR!', res.dbl ? `Hit the target! ${res.runs} runs` : '', 0);
     snd.drums(six);
     life.on(six ? 'six' : 'four');
-  } else if (res.dbl) banner(res.runs + ' runs', 'Hit the target, runs doubled', 0);
+  } else if (res.dbl) banner(res.runs + ' runs', 'Hit the target', 0);
   else if (res.wide) banner('Wide', res.how === 'too high' ? 'Over head height' : '', 0);
   else if (res.runs) banner(res.runs === 1 ? '1 run' : res.runs + ' runs', '', 0);
   if (T2) T2.scored(res);
@@ -1049,7 +1078,9 @@ function winTick(dt, now) {
     cz = WZ + lerp(0.36, 0.14, lift);
   A.move(WX, WZ, 0.12, 0, dt, {
     stand: 1,
-    hands: W.big ? [V(WX - 0.15, cy + 0.06, cz), V(WX + 0.15, cy + 0.06, cz)] : [V(WX - 0.48, 1.6 + 0.1 * s, WZ + 0.06), V(WX + 0.4, 1.68, WZ + 0.06)],
+    hands: W.big
+      ? [V(WX - 0.15, cy + 0.06, cz), V(WX + 0.15, cy + 0.06, cz)]
+      : [V(WX - 0.48, 1.6 + 0.1 * s, WZ + 0.06), V(WX + 0.4, 1.68, WZ + 0.06)],
     elbow: [V(-1, -0.3, 0), V(1, -0.3, 0)],
     look: V(WX, 2, WZ + 4),
   });
@@ -1169,11 +1200,11 @@ function holdUI() {
       ? ''
       : T2
         ? T2.holdText()
-      : away
-        ? 'Paused|Click here to carry on'
-        : foeHold
-          ? names[other(me)] + ' stepped away|Paused until they are back'
-          : 'Get ready|';
+        : away
+          ? 'Paused|Click here to carry on'
+          : foeHold
+            ? names[other(me)] + ' stepped away|Paused until they are back'
+            : 'Get ready|';
   if (t !== holdWas) {
     holdWas = t;
     const [a, b] = t.split('|');
@@ -1307,13 +1338,27 @@ function tag(t) {
   clearTimeout(tagT);
   tagT = setTimeout(() => (e.className = ''), 1700);
 }
+let hudInn = 0;
 function hud() {
   if (!G1) return;
   const S = cur(),
     L = lim(),
     o = (n) => Math.floor(n / 6) + '.' + (n % 6);
   $('#sn').textContent = (T2 ? names[batSide()].replace(' team', '') : names[batSide()]) + ' batting';
-  $('#sr').textContent = S.r + '/' + S.w;
+  const sc = S.r + '/' + S.w,
+    sr = $('#sr');
+  if (sr.textContent !== sc) {
+    const by = S.r - parseInt(sr.textContent),
+      up = G1.inn === hudInn && by > 0;
+    hudInn = G1.inn;
+    sr.textContent = sc;
+    sr.classList.remove('up');
+    sr.style.setProperty('--by', by > 3 ? 1.5 : 1.16);
+    if (up) {
+      void sr.offsetWidth;
+      sr.classList.add('up');
+    }
+  }
   $('#sg').textContent = series.short(me);
   document.body.classList.toggle('ser', series.n > 1);
   $('#so').textContent = G1.inn > 1 ? 'One-ball shootout' : `Over ${o(S.b)} of ${G1.overs}`;
@@ -1347,7 +1392,11 @@ function hud() {
 function batHint(n) {
   if (ph === 'live' || n > 2) return '';
   return touch
-    ? ['Drag to line the bat up. Tap HIT as the ball arrives', 'LOB goes over the top', 'Bat to one side of the ball sends it that way'][n]
+    ? [
+        'Drag to line the bat up. Tap HIT as the ball arrives',
+        'LOB goes over the top',
+        'Bat to one side of the ball sends it that way',
+      ][n]
     : ['Bat follows your mouse. Click as the ball arrives', 'Right click or Space lobs it', 'Hold A or D to aim'][n];
 }
 // swung and missed: say what was wrong, the biggest mistake first
@@ -1365,7 +1414,17 @@ function whyMissed() {
 }
 function hint() {
   let t = T2 ? T2.hint() : '';
-  if (G1 && !T2 && iBat() && ph === 'live' && ball && ball.phase === 'hit' && !ball.thrown && !(ball.held > 0) && ball.after > 0.15)
+  if (
+    G1 &&
+    !T2 &&
+    iBat() &&
+    ph === 'live' &&
+    ball &&
+    ball.phase === 'hit' &&
+    !ball.thrown &&
+    !(ball.held > 0) &&
+    ball.after > 0.15
+  )
     t = ball.leg
       ? ball.prog > 0.45 && !ball.want
         ? touch
@@ -1375,13 +1434,13 @@ function hint() {
       : touch
         ? 'Tap RUN to take a run'
         : 'Click or press W to run';
-  if (G1 && !T2 && ((ph === 'wait' && pt > -0.4) || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl'))) {
+  if (
+    G1 &&
+    !T2 &&
+    ((ph === 'wait' && pt > -0.4) || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl'))
+  ) {
     const n = cur().b;
-    if (iBat())
-      t =
-        !solo && foeRdy < ballNo
-          ? 'Waiting for ' + net.foe
-          : batHint(n);
+    if (iBat()) t = !solo && foeRdy < ballNo ? 'Waiting for ' + net.foe : batHint(n);
     else if (!solo && foeRdy < ballNo) t = 'Waiting for ' + net.foe;
     else if (ph === 'run') t = run.load ? '' : 'Let go on green';
     else if (ph !== 'live') t = duelHint();
@@ -1436,7 +1495,7 @@ cv.addEventListener('pointermove', (e) => {
   at(e);
   flickPt(e);
 });
-const at = (e) => (fresh = false, mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2));
+const at = (e) => ((fresh = false), mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2));
 let drag = null;
 cv.addEventListener('mousedown', (e) => {
   if (touch || paused || !G1 || !bats()) return;
@@ -1625,6 +1684,9 @@ function events() {
           );
       }
       hitAt = performance.now();
+      if (iBat()) buzz(h.q > 0.8 && !h.edge ? 30 : 18);
+      if (early && hitAt - early < 300 && !T2 && !h.edge && !h.block) doRun();
+      early = 0;
     } else if (e.k === 'ground') {
       const wet = e.t === 'wet' || e.t === 'slick' || e.t === 'puddle';
       snd.ground(e.s, wet ? 'wet' : e.t, pan, far);
@@ -1642,6 +1704,7 @@ function events() {
       if (e.s > 3) world.puff(e.x, e.y, e.z, 4, 0xfff0d0, 0.12, 0.9);
     } else if (e.k === 'stumps') {
       snd.stumps();
+      buzz([35, 40, 25]);
       blast(e);
       slow = 1.15;
       shake = calm ? 0 : 0.6;
@@ -1652,9 +1715,9 @@ function events() {
     } else if (e.k === 'over') goneOver(e);
     else if (e.k === 'bonus') {
       snd.coin();
-      tag('Target! Runs doubled');
+      tag('Target! +4 runs');
     } else if (e.k === 'home') {
-      snd.click();
+      snd.run(ball.runs);
       tag(ball.runs + (ball.runs === 1 ? ' run' : ' runs'));
     } else if (e.k === 'throw') snd.swish(false);
     else if (e.k === 'glass') {
@@ -1681,6 +1744,10 @@ function events() {
       }
     }
   }
+}
+// a small knock in the hand, on phones that can
+function buzz(p) {
+  if (gfx.touch && !calm && navigator.vibrate) navigator.vibrate(p);
 }
 let hitAt = 0,
   stT = 0;
@@ -1992,11 +2059,19 @@ function swoosh(on) {
     const k = bladeAt(shown, 1, s, Math.max(t0, t - i * 0.013)),
       w = 1 - i / (SWN - 1);
     A.position.setXYZ(i * 2, k.m.x + k.d.x * BLADEL, k.m.y + k.d.y * BLADEL, k.m.z + k.d.z * BLADEL);
-    A.position.setXYZ(i * 2 + 1, k.m.x - k.d.x * BLADEL * 0.7 * w, k.m.y - k.d.y * BLADEL * 0.7 * w, k.m.z - k.d.z * BLADEL * 0.7 * w);
+    A.position.setXYZ(
+      i * 2 + 1,
+      k.m.x - k.d.x * BLADEL * 0.7 * w,
+      k.m.y - k.d.y * BLADEL * 0.7 * w,
+      k.m.z - k.d.z * BLADEL * 0.7 * w,
+    );
     for (const j of [0, 1]) A.color.setXYZW(i * 2 + j, ...c, (j ? 0.15 : 0.7) * w * fade);
   }
   A.position.needsUpdate = A.color.needsUpdate = true;
 }
+const GOLD = [1, 0.82, 0.2],
+  PALE = [1, 1, 0.94],
+  _t = V();
 const lastB = V(),
   rq = new THREE.Quaternion();
 function draw(dt, now) {
@@ -2012,6 +2087,7 @@ function draw(dt, now) {
   const S = G1 && ball && !WIN,
     p = S ? ball.b.p : null,
     on = G1 && ph !== 'over';
+  ghost.visible = !!(S && ball.phase === 'hit' && ph === 'live' && !holdB && !ball.res);
   ballM.visible = blob.visible = !!(S || (on && run) || (on && (ph === 'wait' || ph === 'aim')));
   if (S) {
     if (holdB && ball.thrown) holdB = null; // let go: show the throw
@@ -2035,28 +2111,32 @@ function draw(dt, now) {
   blob.position.set(ballM.position.x, low + 0.012, ballM.position.z);
   blob.scale.setScalar(1 + up * 0.22);
   blob.material.opacity = 0.55 / (1 + up * 0.5);
-  // streak behind the ball
+  // streak behind the ball, the same length on any screen: points are kept by time, not by frame, and reused
   const T = trail.p,
     q = ballM.position;
   if (S && dt && scale > 0.1 && !(holdB && !ball.thrown)) {
-    T.unshift(q.clone());
-    if (T.length > 14) T.pop();
-  } else if (holdB && T.length) T.pop();
+    if (!T.length) T.unshift((trail.old.pop() || V()).copy(q));
+    T[0].copy(q);
+    trail.due = Math.min((trail.due || 0) + dt, 0.05);
+    for (; trail.due >= 1 / 75; trail.due -= 1 / 75) T.unshift((trail.old.pop() || V()).copy(q));
+    while (T.length > 15) trail.old.push(T.pop());
+  } else if (holdB && T.length) trail.old.push(T.pop());
   const A = trail.geometry.attributes,
-    c = ball && ball.phase === 'hit' && ball.hitInfo.q > 0.75 ? [1, 0.82, 0.2] : [1, 1, 0.94];
+    c = ball && ball.phase === 'hit' && ball.hitInfo.q > 0.75 ? GOLD : PALE,
+    wide = 0.045 * Math.max(1, ballM.scale.x * 0.8);
   for (let i = 0; i < 20; i++) {
     const u = T[Math.min(i, T.length - 1)] || q,
       n = T[Math.min(i + 1, T.length - 1)] || q,
-      d = _v.copy(u).sub(n),
-      s = V()
-        .crossVectors(d, _d.copy(cam.position).sub(u))
+      s = _t
+        .subVectors(u, n)
+        .cross(_d.copy(cam.position).sub(u))
         .normalize()
-        .multiplyScalar(0.045 * (1 - i / 14));
-    if (!(s.length() > 0)) s.set(0, 0, 0);
-    if (i >= T.length - 1) s.set(0, 0, 0);
-    for (const k of [0, 1]) {
-      A.position.setXYZ(i * 2 + k, u.x + (k ? -s.x : s.x), u.y + (k ? -s.y : s.y), u.z + (k ? -s.z : s.z));
-      A.color.setXYZW(i * 2 + k, ...c, Math.max(0, 0.55 * (1 - i / 13)));
+        .multiplyScalar(wide * (1 - i / 14));
+    if (i >= T.length - 1 || !(s.lengthSq() > 0)) s.set(0, 0, 0);
+    for (let k = 0; k < 2; k++) {
+      const e = k ? -1 : 1;
+      A.position.setXYZ(i * 2 + k, u.x + e * s.x, u.y + e * s.y, u.z + e * s.z);
+      A.color.setXYZW(i * 2 + k, c[0], c[1], c[2], Math.max(0, 0.55 * (1 - i / 13)));
     }
   }
   A.position.needsUpdate = A.color.needsUpdate = true;
@@ -2064,7 +2144,13 @@ function draw(dt, now) {
   swoosh(S);
   const mineB = on && iBat(),
     pre = ph === 'wait' || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl');
-  spot.visible = on && (T2 ? !!T2.spot(pre) : mineB ? ph === 'live' && ball && ball.phase === 'bowl' && !ball.pitched && (DU.again || (solo && level === 0)) : pre && !(ball && ball.pitched));
+  spot.visible =
+    on &&
+    (T2
+      ? !!T2.spot(pre)
+      : mineB
+        ? ph === 'live' && ball && ball.phase === 'bowl' && !ball.pitched && (DU.again || (solo && level === 0))
+        : pre && !(ball && ball.pitched));
   if (spot.visible) {
     const m = mineB ? { x: ball.d.tx, z: ball.d.tz } : ball ? { x: ball.d.tx, z: ball.d.tz } : landing(kind, mark);
     spot.position.x = m.x;
@@ -2134,11 +2220,7 @@ for (const q of ['#ov', '#ov2'])
       for (const b of document.querySelectorAll('#ov button,#ov2 button')) b.setAttribute('aria-pressed', +b.dataset.v === v);
     },
   );
-pickOne(
-  '#kind',
-  () => kind,
-  duelPick,
-);
+pickOne('#kind', () => kind, duelPick);
 for (const q of ['#sr1', '#sr2'])
   pickOne(
     q,
@@ -2338,7 +2420,7 @@ Promise.race([document.fonts.load('800 40px "Baloo Thambi 2"', 'Aதே'), new P
     if (!STEP) requestAnimationFrame(loop);
     if (TEST)
       window.__g = {
-          ballM,
+        ballM,
         gfx,
         step(n, dt = 1 / 60) {
           mute = 1;

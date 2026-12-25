@@ -56,6 +56,76 @@ const _hm = new THREE.Matrix4(),
   _hn = new THREE.Matrix3(),
   _hv = V();
 let heapMat;
+// Walls: soft patches of old plaster, a few rain streaks, and darker where a wall meets the ground or sits under a ledge.
+// One small noise picture and a little arithmetic, so big walls stop looking like flat card.
+const wear = { nz: { value: null }, ledge: { value: new THREE.Vector2() } };
+const noiseTex = () => {
+  const n = 128,
+    d = new Uint8Array(n * n),
+    r = rngOf(77),
+    L = [6, 13, 31].map((k) => ({ k, v: Array.from({ length: k * k }, r) }));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let s = 0;
+      L.forEach(({ k, v }, i) => {
+        const fx = (x / n) * k,
+          fy = (y / n) * k,
+          a = fx | 0,
+          b = fy | 0,
+          e = (t) => t * t * (3 - 2 * t),
+          at = (p, q) => v[(q % k) * k + (p % k)],
+          u = e(fx - a);
+        s += lerp(lerp(at(a, b), at(a + 1, b), u), lerp(at(a, b + 1), at(a + 1, b + 1), u), e(fy - b)) * [0.55, 0.3, 0.15][i];
+      });
+      d[y * n + x] = s * 255;
+    }
+  const t = new THREE.DataTexture(d, n, n, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+};
+const heapM = () => {
+  if (heapMat) return heapMat;
+  wear.nz.value = noiseTex();
+  heapMat = toon(0xffffff, { vertexColors: true });
+  heapMat.onBeforeCompile = (s) => {
+    s.uniforms.wNz = wear.nz;
+    s.uniforms.wLedge = wear.ledge;
+    s.vertexShader = s.vertexShader
+      .replace('void main() {', 'varying vec3 wP;varying vec3 wN;\nvoid main() {')
+      .replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nwP=(modelMatrix*vec4(transformed,1.)).xyz;wN=mat3(modelMatrix)*objectNormal;',
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', 'varying vec3 wP;varying vec3 wN;uniform sampler2D wNz;uniform vec2 wLedge;\nvoid main() {')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec3 n=abs(wN);
+  float side=1.-smoothstep(.3,.7,n.y),h=max(wP.y,0.);
+  vec2 q=vec2(n.x>.5?wP.z:wP.x,wP.y);
+  float k=1.;
+${
+  LITE
+    ? ''
+    : `  float a=texture2D(wNz,q*.055).r,b=texture2D(wNz,vec2(q.x*.31,q.y*.018+.37)).r;
+  k=1.+smoothstep(.53,.56,a)*.13-smoothstep(.52,.7,b)*.19;`
+}
+  k*=1.-.42*exp(-h*1.9)*step(-.3,wP.y);
+  float u1=wLedge.x-wP.y,u2=wLedge.y-wP.y;
+  k*=1.-.2*(u1>0.?exp(-u1*3.):0.)-.2*(u2>0.?exp(-u2*2.4):0.);
+  diffuseColor.rgb*=mix(1.,k,side);
+}`,
+      );
+  };
+  return heapMat;
+};
 class Heap {
   constructor() {
     this.p = [];
@@ -117,10 +187,7 @@ class Heap {
     return g;
   }
   mesh(o) {
-    const m = new THREE.Mesh(
-      this.geo(),
-      o ? toon(0xffffff, { vertexColors: true, ...o }) : (heapMat ??= toon(0xffffff, { vertexColors: true })),
-    );
+    const m = new THREE.Mesh(this.geo(), o ? toon(0xffffff, { vertexColors: true, ...o }) : heapM());
     m.castShadow = m.receiveShadow = true;
     return m;
   }
@@ -279,22 +346,50 @@ function roadTex(z0, z1, W, Hh) {
           g.stroke();
         }
       } else {
-        g.strokeStyle = '#5b4a40';
-        for (let i = 0; i < 6; i++) {
-          g.lineWidth = (6 - i * 0.6) * px;
-          let cx = x,
-            pz = z,
-            t = i * 1.05 + r() * 0.5;
-          g.beginPath();
-          g.moveTo(cx, pz);
-          for (let k = 0; k < 4; k++) {
-            t += (r() - 0.5) * 1.1;
-            cx += Math.cos(t) * a * 0.27;
-            pz += Math.sin(t) * b * 0.27;
-            g.lineTo(cx, pz);
-          }
-          g.stroke();
+        // broken concrete: a pale worn patch with one long crack that forks, thinning towards its ends
+        g.fillStyle = '#d9c7ad8c';
+        g.beginPath();
+        for (let i = 0; i <= 14; i++) {
+          const t = (i / 14) * 6.283,
+            k = 0.86 + 0.14 * Math.sin(i * 2.7);
+          g.lineTo(x + Math.cos(t) * a * k, z + Math.sin(t) * b * k);
         }
+        g.fill();
+        const path = [],
+          arm = (cx, cz, t, n, wd) => {
+            for (let k = 0; k < n; k++) {
+              const u = t + (k % 2 ? 0.55 : -0.5) + (r() - 0.5) * 0.5,
+                l = 0.2 + r() * 0.09,
+                nx = cx + Math.cos(u) * l,
+                nz = cz + Math.sin(u) * l;
+              if (Math.hypot(nx, nz) > 0.95) break;
+              path.push([cx, cz, nx, nz, wd * (1 - (k / n) * 0.75)]);
+              cx = nx;
+              cz = nz;
+              if (k === 1 && wd > 6) arm(cx, cz, t + (r() < 0.5 ? 1 : -1) * 1.05, 3, wd * 0.6);
+            }
+          };
+        for (const [t, n] of [
+          [0.5, 5],
+          [3.5, 5],
+          [2.1, 3],
+        ])
+          arm(0, 0, t + r() * 0.3, n, 9);
+        g.lineCap = 'round';
+        for (const [col, o, k] of [
+          ['#efe0c8', 3, 1],
+          ['#54443f', 0, 1],
+        ]) {
+          g.strokeStyle = col;
+          for (const [x0, z0, x1, z1, wd] of path) {
+            g.lineWidth = wd * px * k;
+            g.beginPath();
+            g.moveTo(x + x0 * a + o * px, z + z0 * b + o * px);
+            g.lineTo(x + x1 * a + o * px, z + z1 * b + o * px);
+            g.stroke();
+          }
+        }
+        g.lineCap = 'butt';
       }
     }
     // kolams at the doorsteps
@@ -319,6 +414,15 @@ function roadTex(z0, z1, W, Hh) {
         g.stroke();
         g.restore();
       }
+    // the road is darker where it meets the walls
+    for (const s of [0, 1]) {
+      const k = g.createLinearGradient(s * w, 0, s * w + (s ? -1 : 1) * 1.1 * sx, 0);
+      k.addColorStop(0, '#3a2c4a70');
+      k.addColorStop(0.35, '#3a2c4a2c');
+      k.addColorStop(1, '#3a2c4a00');
+      g.fillStyle = k;
+      g.fillRect(s ? w - 1.1 * sx : 0, 0, 1.1 * sx, h);
+    }
     if (A.road) A.road(g, w, h, X, Z, px, sx, sz);
   });
 }
@@ -347,9 +451,59 @@ function stump(bail) {
     else H.cyl(0.021, 0.021, 0.7, '#f0d9a4', 0, 0, 0).cyl(0.0225, 0.0225, 0.09, '#c7432e', 0, 0.2, 0);
     _st[k] = H.geo();
   }
-  const m = new THREE.Mesh(_st[k], (heapMat ??= toon(0xffffff, { vertexColors: true })));
+  const m = new THREE.Mesh(_st[k], heapM());
   m.castShadow = true;
   return ink(m);
+}
+
+// Cartoon clouds as real shapes, so they stay sharp however far the camera zooms: flat bottoms, a warm underside, a slow drift.
+function cloudRing() {
+  const H = new Heap(),
+    r = rngOf(12),
+    c = new THREE.CircleGeometry(1, 28),
+    m = new THREE.Matrix4(),
+    v = V();
+  c.deleteAttribute('uv');
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * 6.283 + (r() - 0.5) * 0.3,
+      e = 0.17 + r() * 0.42,
+      s = 4 + r() * 5,
+      n = 4 + ((r() * 3) | 0),
+      puffs = Array.from({ length: n }, (_, j) => {
+        const k = (j + 0.5) / n;
+        return [(k - 0.5) * n * 1.05, 0.1 + Math.sin(k * 3.14) * 0.75, 0.75 + Math.sin(k * 3.14) * (0.45 + r() * 0.35)];
+      }),
+      at = V(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(165);
+    m.lookAt(V(), at, V(0, 1, 0)).setPosition(at);
+    for (const [col, lift, z] of [
+      ['#ffdcb8', 0, 0],
+      ['#fffdf6', 0.34, 1],
+    ])
+      for (const [x, y, q] of puffs) {
+        const k = H.p.length / 3;
+        H.add(c, col);
+        for (let t = k; t < H.p.length / 3; t++) {
+          const top = lift ? 0.96 : 1;
+          v.set((x + H.p[t * 3] * q * top) * s, Math.max(y + H.p[t * 3 + 1] * q * top, lift) * s * 0.8, z).applyMatrix4(m);
+          H.p[t * 3] = v.x;
+          H.p[t * 3 + 1] = v.y;
+          H.p[t * 3 + 2] = v.z;
+        }
+      }
+  }
+  const o = new THREE.Mesh(
+    H.geo(),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      fog: false,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: true,
+    }),
+  );
+  o.renderOrder = 4;
+  return o;
 }
 
 class World {
@@ -391,24 +545,14 @@ class World {
           k.addColorStop(1, '#ffe9c0');
           g.fillStyle = k;
           g.fillRect(0, 0, w, h);
-          for (let i = 0; i < 16; i++) {
-            const x = r() * w,
-              y = h * (0.18 + r() * 0.22),
-              s = 18 + r() * 26;
-            g.fillStyle = '#ffffffd8';
-            for (let j = 0; j < 6; j++) {
-              g.beginPath();
-              g.ellipse(x + (j - 2.5) * s * 0.8, y - Math.sin((j / 5) * 3.14) * s * 0.55, s, s * 0.62, 0, 0, 7);
-              g.fill();
-            }
-            g.fillStyle = '#ffe3c388';
-            g.fillRect(x - s * 2.4, y + s * 0.35, s * 4.8, s * 0.25);
-          }
+          for (let i = 0; i < 48; i++) r(); // keeps every house where it was
         }),
       }),
     );
     sky.renderOrder = 3;
     frozen(sky);
+    if (!A.sky) scene.add((this.clouds = cloudRing()));
+    wear.ledge.value.set(...(A.ledge || (PLACE.id === 'terrace' ? [-9, -9] : [3.36, ROOF - 0.62])));
     (A.build || this.street).call(this, H, B, r, still, frozen);
     if (A.add) A.add.call(this, still, frozen);
     this.common(A);
@@ -891,7 +1035,7 @@ class World {
       scene.add(m);
     }
     // light
-    scene.add((this.hemi = new THREE.HemisphereLight(...(art.hemi || [0xdff2ff, 0xd9a878, 1.55]))));
+    scene.add((this.hemi = new THREE.HemisphereLight(...(art.hemi || [0xc6d2ff, 0xe3a878, 1.6]))));
     const D = V(16, 27, 13).normalize(),
       mid = V(0, 0, (ENDZ + BACKZ) / 2),
       ax = V()
@@ -929,7 +1073,7 @@ class World {
       scene.add(L, L.target);
       return L;
     };
-    const sun = (this.sun = light(...(art.sun || [0xffe2b0, 2.7]), PLACE.hi ?? ROOF, LITE ? 640 : 1024, LITE ? 2560 : 4096)),
+    const sun = (this.sun = light(...(art.sun || [0xffdfa6, 2.8]), PLACE.hi ?? ROOF, LITE ? 640 : 1024, LITE ? 2560 : 4096)),
       mov = (this.mov = light(0, 0, 2.4, LITE ? 384 : 512, LITE ? 1536 : 2048));
     sun.shadow.autoUpdate = false;
     this.bake();
@@ -973,9 +1117,13 @@ class World {
           return o;
         },
         b = new THREE.SphereGeometry(0.13, 8, 6),
-        w = new THREE.BoxGeometry(0.5, 0.02, 0.2);
+        w = new THREE.ConeGeometry(0.17, 0.62, 4);
       b.scale(0.9, 0.9, 1.6);
-      w.translate(0.25, 0, 0);
+      // a wing that narrows and sweeps back
+      w.rotateZ(-Math.PI / 2)
+        .scale(1, 0.1, 1)
+        .translate(0.3, 0.02, 0);
+      for (let i = 0, p = w.attributes.position; i < p.count; i++) p.setZ(i, p.getZ(i) + p.getX(i) ** 2 * 0.55);
       this.crowB = I(b, 4);
       this.crowW = I(w, 8);
       this.crowB.visible = this.crowW.visible = art.crows !== false;
@@ -1081,6 +1229,7 @@ class World {
       q = this.o2,
       m = this.m4;
     if (this.extra) this.extra(dt, t);
+    if (this.clouds) this.clouds.rotation.y = t * 0.0025;
     for (let i = 0; i < 4; i++) {
       const a = t * (0.16 + 0.03 * i) + i * 1.7,
         R1 = 11 + i * 4,

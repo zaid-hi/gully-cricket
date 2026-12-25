@@ -96,22 +96,26 @@ const RUNUP = 1.15,
   FARZ = -15.9,
   NEARZ = -1.25,
   LANE = -1.15;
-// painted targets on the walls: hit one off the bat and the ball's runs double. A cow sits in the road some overs.
+// painted targets on the walls: hit one off the bat for 4 extra runs (a six counts double). A cow sits in the road some overs.
 const SPOTS = [
-  [-1, -13.5, 1.15],
-  [1, -18.2, 1.2],
-  [-1, -31.5, 1.3],
-  [1, -36.2, 1.5],
-  [-1, -25, 4.6],
-  [1, -17.5, 4.7],
-  [-1, -37.4, 1.3],
-  [1, -24.2, 1.15],
-].map(([s, z, y]) => ({ s, z, y, r: 0.8 }));
+  // low on the wall, where a ground shot placed to that side arrives
+  [-1, -11, 0.8],
+  [1, -12.3, 0.8],
+  [-1, -20.6, 0.8],
+  [1, -18.4, 0.8],
+  [-1, -11, 0.8],
+  [1, -12.3, 0.8],
+  [-1, -31.4, 0.8],
+  [1, -24.4, 0.8],
+].map(([s, z, y]) => ({ s, z, y, r: 1.15 }));
 function envOf(seed, inn, over) {
   const r = rngOf(seed + inn * 977 + over * 131);
   r();
   const b = SPOTS[Math.floor(r() * SPOTS.length)],
-    cow = r() < 0.4 && PLACE.cow !== false ? { x: (r() < 0.5 ? -1 : 1) * (1.4 + r() * 1.9), z: -20 - r() * 20, r: 0.62, h: 1.05 } : null;
+    cow =
+      r() < 0.4 && PLACE.cow !== false
+        ? { x: (r() < 0.5 ? -1 : 1) * (1.4 + r() * 1.9), z: -20 - r() * 20, r: 0.62, h: 1.05 }
+        : null;
   return { bonus: b, cow };
 }
 
@@ -216,8 +220,8 @@ class Ball {
   }
   end(o) {
     if (!this.res) {
-      if (this.dbl && o.runs && !o.wide) {
-        o.runs *= 2;
+      if (this.dbl && !o.wide && (o.runs || !o.out)) {
+        o.runs += Math.max(4, o.runs); // 4 extra, and a six still counts double
         o.dbl = true;
       }
       this.res = o;
@@ -943,7 +947,7 @@ function contact(b, s) {
   }
   let yaw,
     pit,
-    Vb = (s.loft ? 23 : 26) * (1 - 0.45 * te * te);
+    Vb = (s.loft ? 23 : 26 + 6 * Math.max(0, 1 - te * te * 4)) * (1 - 0.45 * te * te);
   if (edge) {
     const k = (Math.abs(u) - 0.76) / 0.24;
     Vb = s.block ? 0 : 5 - 3 * k;
@@ -1090,4 +1094,27 @@ function usePlace(p) {
 }
 usePlace(STREET);
 if (typeof module !== 'undefined')
-  module.exports = { usePlace, STREET, bladeAt, botRun, envOf, Ball, delivery, contact, foresee, botSwing, botBall, gauss, FIELDS, BATZ, TC, HEAD, DT, clamp, lerp, RUNT, FARZ, NEARZ };
+  module.exports = {
+    usePlace,
+    STREET,
+    bladeAt,
+    botRun,
+    envOf,
+    Ball,
+    delivery,
+    contact,
+    foresee,
+    botSwing,
+    botBall,
+    gauss,
+    FIELDS,
+    BATZ,
+    TC,
+    HEAD,
+    DT,
+    clamp,
+    lerp,
+    RUNT,
+    FARZ,
+    NEARZ,
+  };

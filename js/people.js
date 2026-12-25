@@ -51,6 +51,17 @@ const joint = (a, b, l1, l2, pole, o) => {
 };
 // one picture shared by everyone: a white corner for plain colours, shirt numbers, and the bat sticker along the bottom
 let _atl;
+// a thin light edge on the upper side of people and bats, so they stand out from the wall behind
+const rim = (m) => {
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `outgoingLight+=(diffuseColor.rgb*.55+.05)*smoothstep(.58,.66,1.-abs(dot(normalize(vViewPosition),normal)))*smoothstep(.05,.3,normal.y);
+#include <opaque_fragment>`,
+    );
+  };
+  return m;
+};
 const atlas = () => {
   if (!_atl) {
     const t = canvasTex(512, 512, (g) => {
@@ -67,8 +78,8 @@ const atlas = () => {
       t,
       n: 0,
       got: {},
-      body: toon(0xffffff, { vertexColors: true, map: t }),
-      bat: toon(0xffffff, { vertexColors: true, map: t }),
+      body: rim(toon(0xffffff, { vertexColors: true, map: t })),
+      bat: rim(toon(0xffffff, { vertexColors: true, map: t })),
       ink: INK.clone(),
     };
     _atl.ink.onBeforeCompile = INK.onBeforeCompile;

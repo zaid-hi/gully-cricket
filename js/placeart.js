@@ -361,6 +361,22 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
     glow.renderOrder = 4;
     frozen(lamps);
     frozen(glow);
+    // the moon is a real shape in the painted sky's glow, so its edge stays sharp
+    {
+      const M = new Heap(),
+        a = 0.79 * 2 * Math.PI,
+        b = 0.33 * Math.PI,
+        dot = (q, c, x, y, z) => M.add(new THREE.CircleGeometry(q, 40), c, x, y, z);
+      dot(7.4, '#fff3cf', 0, 0, 0);
+      dot(1.5, '#efdcae', -2.6, 2.2, 0.3);
+      dot(0.9, '#efdcae', 2.4, 3.1, 0.3);
+      dot(2, '#efdcae', 2, -2.4, 0.3);
+      const m = new THREE.Mesh(M.geo(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+      m.position.set(-Math.cos(a) * Math.sin(b), Math.cos(b), Math.sin(a) * Math.sin(b)).multiplyScalar(168);
+      m.lookAt(0, 0, 0);
+      m.renderOrder = 4;
+      frozen(m);
+    }
     // neighbours on the steps, one mesh, up on their feet for a boundary
     const N = new Heap(),
       orb = (r, c, x, y, z, sy = 1) => N.add(new THREE.SphereGeometry(r, 10, 7), c, x, y, z, 0, 0, 0, 1, sy, 1);
@@ -437,7 +453,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
     terrace: {
       bg: 0xa9d6e6,
       fog: [0xf3d9b4, 60, 190],
-      hemi: [0xe4f0ff, 0xdfae80, 1.5],
+      hemi: [0xccd6ff, 0xe6ae80, 1.55],
       sun: [0xffd79a, 2.9],
       build(...a) {
         rooftop.apply(this, a); // js/terrace.js
@@ -562,10 +578,6 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
         q.addColorStop(1, '#fff3cf00');
         g.fillStyle = q;
         g.fillRect(x - 60, y - 60, 120, 120);
-        g.fillStyle = '#fff3cf';
-        g.beginPath();
-        g.arc(x, y, 7, 0, 7);
-        g.fill();
       },
       road(g, w, h, X, Z, px, sx, sz) {
         g.globalCompositeOperation = 'multiply';
