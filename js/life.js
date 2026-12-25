@@ -678,9 +678,11 @@ const Life = (() => {
         for (const k of [-1, 1]) B.box(0.008, 0.06, 0.008, '#d8604a', k * 0.025, -0.08, 0);
         W.box(0.2, 0.012, 0.12, '#aab0c0', 0.1, 0, 0);
         W.box(0.06, 0.014, 0.1, '#5b6072', 0.21, 0, -0.01);
+        // not MAT: a material shared by plain and repeated meshes has its shader worked out again at each change, every frame
+        const pm = toon(0xffffff, { vertexColors: true });
         const mk = (H, k) => {
           const m = H.mesh(),
-            i = new THREE.InstancedMesh(m.geometry, MAT, k);
+            i = new THREE.InstancedMesh(m.geometry, pm, k);
           m.material.dispose();
           i.castShadow = true;
           i.frustumCulled = false;

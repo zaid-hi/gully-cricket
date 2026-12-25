@@ -182,6 +182,7 @@ function duelBuild(scene, spot) {
         map: canvasTex(w, h, f),
         transparent: true,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         ...o,
       }),
@@ -233,7 +234,14 @@ function duelBuild(scene, spot) {
   // dark edge, so the yellow marker shows on the tan road
   const e = new THREE.Mesh(
     new THREE.RingGeometry(0.155, 0.285, 40),
-    new THREE.MeshBasicMaterial({ color: 0x241a45, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: false }),
+    new THREE.MeshBasicMaterial({
+      color: 0x241a45,
+      transparent: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      depthWrite: false,
+      depthTest: false,
+    }),
   );
   spot.add(e);
   e.renderOrder = 1;

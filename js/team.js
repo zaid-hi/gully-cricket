@@ -1051,7 +1051,7 @@ class Team {
       look: V(WX, 1.9, WZ + 3),
     });
     B[w].g.position.y = hop(5.3, 0.32, 1.1);
-    B[l].move(2.95, WZ + 0.15, -0.55, 0, dt, { stand: 1, lean: 0.3, crouch: 0.05, look: V(2.4, 0, WZ + 1.4) });
+    B[l].move(-2.7, WZ + 0.2, 0.55, 0, dt, { stand: 1, lean: 0.3, crouch: 0.05, look: V(-2.2, 0, WZ + 1.5) });
     B[l].g.position.y = 0;
   }
   // before the ball is hit: the runner looks down the pitch from the far end, the fielder from behind their own spot.

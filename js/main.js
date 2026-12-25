@@ -131,6 +131,7 @@ function build() {
         transparent: true,
         opacity: o,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         depthTest: false,
       }),
@@ -153,7 +154,13 @@ function build() {
   tg.setIndex(ix);
   trail = new THREE.Mesh(
     tg,
-    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      depthWrite: false,
+    }),
   );
   trail.frustumCulled = false;
   trail.p = [];
@@ -1100,14 +1107,15 @@ function winTick(dt, now) {
   cup.position.set(WX, cy + y, cz);
   cup.rotation.y = Math.sin(now * 1.7) * 0.35;
   setBat(bat, { h: V(H.x, H.y + y, H.z), d: V(0.3 + 0.12 * s, 1, 0.12).normalize(), n: V(0, -0.1, 1).normalize() });
-  L.move(2.05, WZ + 0.5, -0.35, 0, dt, {
+  // on the left: the result card covers the right
+  L.move(-1.85, WZ + 0.55, 0.35, 0, dt, {
     stand: 1,
     lean: 0.16,
     crouch: 0.08,
     // both hands on top of the head, elbows out
-    hands: [V(2.17, 1.55, WZ + 0.6), V(1.86, 1.55, WZ + 0.7)],
+    hands: [V(-1.66, 1.55, WZ + 0.75), V(-1.97, 1.55, WZ + 0.65)],
     elbow: [V(1, 0.3, 0.1), V(-1, 0.3, 0.1)],
-    look: V(1.6, 0.1, WZ + 2.4),
+    look: V(-1.4, 0.1, WZ + 2.4),
   });
   L.g.position.y = 0;
   men.forEach((m, i) => {
@@ -1976,10 +1984,13 @@ function view(dt) {
     }
   } else if (WIN && ph === 'over') {
     const u = WIN.t,
-      a = calm ? 0 : Math.sin(u * 0.32) * 0.42;
-    P.set(WX + Math.sin(a) * 4.6, 1.15 + Math.min(0.5, u * 0.12), WZ + Math.cos(a) * 4.6);
-    L.set(WX + 0.3, lerp(2, WIN.big ? 1.15 : 1.35, clamp((u - 2.6) / 0.8, 0, 1)), WZ - 1);
-    wantFov = lerp(40, 50, clamp(u / 2.5, 0, 1));
+      a = calm ? 0 : Math.sin(u * 0.32) * 0.42,
+      low = clamp((u - 2.6) / 0.8, 0, 1),
+      tall = low * clamp((1 - cam.aspect) / 0.4, 0, 1), // an upright phone's card fills the lower half, so everyone moves up and back
+      far = lerp(4.6, 7.4, tall);
+    P.set(WX + Math.sin(a) * far, 1.15 + Math.min(0.5, u * 0.12) + tall * 0.5, WZ + Math.cos(a) * far);
+    L.set(lerp(WX + 0.3, WX - 0.4, tall), lerp(lerp(2, WIN.big ? 1.15 : 1.35, low), -1.3, tall), WZ - 1);
+    wantFov = lerp(lerp(40, 50, clamp(u / 2.5, 0, 1)), 60, tall);
     k = WIN.cam ? 6 : 99;
     WIN.cam = 1;
   } else if (ph === 'chase' && CH && CH.view) {
@@ -2060,7 +2071,13 @@ function swoosh(on) {
     g.setIndex(ix);
     sweep = new THREE.Mesh(
       g,
-      new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        forceSinglePass: true,
+        depthWrite: false,
+      }),
     );
     sweep.frustumCulled = false;
     scene.add(sweep);

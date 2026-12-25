@@ -1,3 +1,10 @@
+// three.js shares one shadow material between plain, bending and repeated meshes, and works its shader out again at every change
+// from one kind to the next. One material for each kind keeps the answer. Cut-out leaves already get their own
+const shades = {};
+const shadeOf = (o) => {
+  const k = o.isSkinnedMesh ? 'bend' : o.isInstancedMesh ? (o.instanceColor ? 'many2' : 'many') : 'plain';
+  return (shades[k] ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+};
 // Draws the game and keeps it smooth: watches real frame time and trades sharpness for speed, between balls when it can.
 class Gfx {
   constructor(canvas) {
@@ -62,6 +69,7 @@ class Gfx {
       was.push([o, o.visible, o.frustumCulled]);
       o.visible = true;
       o.frustumCulled = false;
+      if (o.isMesh && !o.material.alphaTest) o.customDepthMaterial ??= shadeOf(o);
       for (const m of o.material ? [].concat(o.material) : [])
         for (const k of ['map', 'gradientMap', 'alphaMap'])
           if (m[k] && !seen.has(m[k])) {
