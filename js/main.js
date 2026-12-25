@@ -1783,61 +1783,7 @@ function people(dt, sdt, now) {
     bat.visible = false;
   } else {
     FEEL.batsman(B, dt, sdt);
-    // bowler
-    const t = run ? run.t : 0,
-      F = ph === 'wait' || ph === 'aim' || !run ? null : run,
-      LN = run ? run.len : RUNUP,
-      ez = (t) => -28 + (28 - 17.15) * clamp(t / LN, 0, 1) ** 1.12;
-    let z = F
-      ? F.rel
-        ? ez(Math.min(F.rel, LN)) + Math.max(0, F.rel - LN) * 0.8
-        : ez(t) + Math.max(0, t - LN) * 0.8
-      : -28;
-    if (!F) {
-      O.move(0.7, -28, 0, 0, dt, { stand: 1, look: V(0, 0.8, 0) });
-      if (!ball) hold.copy(O.arm[1][2].position);
-    } else if (F.load && !F.rel) {
-      const g = GRIP[F.load.d.k | 0];
-      O.pose(bowlPose(t - F.load.t - LOAD, z, F.load.d.k));
-      hold.copy(O.arm[1][2].position);
-      hold.x += g[0];
-      hold.y += g[1];
-      hold.z += g[2];
-    } else if (!F.rel) {
-      const sp = t < LN ? 8 * (RUNUP / LN) : 1,
-        near = clamp((t - LN + 0.3) / 0.3, 0, 1);
-      O.x0 = z;
-      const a = -2.6 + near * 1.5,
-        sh = V(0.7 - 0.2, 1.3, z);
-      O.move(
-        0.7,
-        z,
-        0,
-        sp,
-        dt,
-        near > 0
-          ? {
-              hands: [
-                V(0.95, lerp(1.1, 1.75, near), z + 0.35),
-                V(0.46, 1.24 + Math.cos(a) * -0.5, z - Math.abs(Math.sin(a)) * 0.5),
-              ],
-              lean: -0.06 * near + 0.2 * (1 - near),
-            }
-          : {},
-      );
-      hold.copy(O.arm[1][2].position);
-      if (Math.sin(O.ph) * (O.ls || 1) < 0) {
-        O.ls = -(O.ls || 1);
-        if (t < LN) snd.step(iBat() ? 0.35 : 0.7, 0.1);
-      }
-    } else {
-      const u = F.t - F.rel;
-      if (u < 0.75) {
-        O.pose(bowlPose(u, z, F.load.d.k));
-        O.lx = 0.7 + u * 0.35;
-        O.lz = z + Math.min(u * 3.4, 1.5);
-      } else O.move(O.lx, O.lz, 0, 0, dt, { stand: 1, look: b ? V(b.x, b.y, b.z) : undefined });
-    }
+    FEEL.bowler(O, dt, sdt);
   }
   FEEL.men(dt, sdt);
   if (ph === 'live' || ph === 'dead') life.scoldTick(dt, now);

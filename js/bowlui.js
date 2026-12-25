@@ -130,14 +130,16 @@ const TELL = [
   { sling: -0.08, tilt: -0.14, back: 0, bend: -0.1, slow: 0.75 },
   { sling: 0.12, tilt: 0.3, back: 0, bend: -0.1, slow: 0.75 },
 ];
+// how far the bowler runs on after letting go
+const bowlOn = (u) => 2.6 * (1 - Math.exp(-u / 0.7));
 // u: seconds since the ball left the hand, below 0 while the arm comes over
 function bowlPose(u, z, k) {
   const T = TELL[k] || TELL[0],
     w = u < 0 ? -u / LOAD : 0,
     U = Math.max(0, u),
-    a = clamp((U / 0.26) * T.slow, 0, 1),
+    a = clamp((U / 0.2) * T.slow, 0, 1),
     q = Math.PI * 0.5 + Math.pow(w, T.slow < 0.6 ? 0.6 : 1) * 2.2 - a * 2.6,
-    zz = z + Math.min(U * 3.4, 1.5),
+    zz = z + bowlOn(U),
     up = Math.sin(q),
     out = T.sling * Math.max(0, up) * (1 - 0.6 * a),
     f = Math.sin(Math.min(1, U / 0.5) * Math.PI * 0.6),
@@ -149,9 +151,9 @@ function bowlPose(u, z, k) {
     twist: 0.5 - a * 1.1,
     tilt: T.tilt * (1 - w) * (1 - 0.5 * a),
     lean: 0.12 - (0.18 + T.back) * w + (0.5 + T.bend) * f,
-    crouch: 0.06 + (0.1 + Math.max(0, T.bend) * 0.35) * a,
+    crouch: 0.04 + (0.04 + Math.max(0, T.bend) * 0.35) * a,
     hands: [
-      V(1, lerp(1.6, 0.85, a), zz + 0.25 - 0.5 * a),
+      V(0.98, lerp(1.72, 0.8, Math.pow(a, 0.6)), zz + 0.42 - 0.75 * a),
       V(0.47 + a * 0.3 - out, 1.42 + up * 0.54 * (1 - 0.35 * Math.abs(T.sling)), zz + Math.cos(q) * 0.54),
     ],
     feet: [V(0.76, 0, z + 0.5), V(0.62, 0.02 + 0.25 * Math.sin(st * 3.14), z - 0.45 + st * 1.7)],

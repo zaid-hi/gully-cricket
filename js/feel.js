@@ -540,6 +540,122 @@ const FEEL = (() => {
     B.pose(q);
   }
 
+  // ---------- the bowler ----------
+  // from one real street delivery: quicker and longer strides, a floating jump leaning back, the arm over in a flash,
+  // folded right over by 0.25 s, then four more steps slowing down the pitch, 0.3 s each.
+  // The run and the jump are the same for every ball. Only bowlPose, after the button is let go, gives anything away
+  const OS = make(),
+    HOP = 0.32;
+  function bowler(O, dt, sdt) {
+    const s = OS,
+      q = s.q,
+      F = ph === 'wait' || ph === 'aim' || !run ? null : run,
+      LN = run ? run.len : RUNUP,
+      zAt = (t) => -28 + (28 - 17.15) * clamp(t / LN, 0, 1) ** 1.12 + Math.max(0, t - LN) * 0.8,
+      b = ball && ball.b.p;
+    let tag,
+      tau = 0.08,
+      grip = null;
+    clean(q);
+    q.yaw = 0;
+    if (!F) {
+      // at the top of the run, ball in both hands, eyes on the batter
+      if (s.tag !== 'top') s.tag = null;
+      tag = 'top';
+      q.x = 0.7;
+      q.z = -28;
+      stand(s, clock);
+      at(q.hands[0], q, 0.3, 0.05, 1.08);
+      at(q.hands[1], q, 0.3, -0.07, 1.06);
+      q.crouch = -0.02;
+      q.lean = 0.08;
+      q.look.set(0, 0.9, 0);
+      s.ph = 0.95;
+    } else if (!F.load) {
+      const t = F.t,
+        j = (t - (LN - HOP)) / HOP,
+        sp = t < LN ? ((28 - 17.15) * 1.12 * (t / LN) ** 0.12) / LN : 1.1;
+      q.x = 0.7;
+      q.z = zAt(t);
+      q.look.set(0, 0.9, 0);
+      if (gait(s, sp * step(t, -0.12, 0.3), sdt) && (j < 0 || j > 1)) snd.step(iBat() ? 0.35 : 0.7, 0.1);
+      q.lean += 0.12 * (1 - step(t, 0, 0.5)) - 0.1 * step(j, -0.6, 0);
+      tag = 'in';
+      if (j > 0) {
+        // up with the ball tucked under the chin, front knee high, then that leg kicked out straight
+        tag = 'hop';
+        tau = 0.05;
+        const h = Math.min(j, 1),
+          up = Math.sin(PI * h),
+          kick = step(h, 0.4, 0.85),
+          wait = j > 1 ? 1 : 0;
+        q.y = 0.24 * up;
+        q.lean = lerp(-0.12, -0.3, step(h, 0, 0.6)) + 0.1 * wait;
+        q.twist = -0.55 * step(h, 0, 0.5);
+        q.crouch = 0.05 + 0.05 * wait;
+        if (!wait) {
+          at(q.feet[0], q, lerp(0.22, 0.62, kick), 0.06, lerp(0.5, 0.3, kick) * step(h, 0, 0.35) * (1 - step(h, 0.8, 1)) + q.y * 0.5);
+          at(q.feet[1], q, lerp(-0.45, -0.22, h), -0.08, 0.3 * up);
+          q.t0 = -0.35 * kick;
+          q.t1 = 0.5 * up;
+        }
+        at(q.hands[0], q, 0.34, 0.16, 1.72 + q.y);
+        at(q.hands[1], q, 0.2, -0.12, 1.22 + q.y);
+        elbows(q, 0.7, -0.3);
+      }
+    } else {
+      const u = F.rel ? F.t - F.rel : F.t - F.load.t - LOAD,
+        z = zAt(F.rel || F.t);
+      grip = F.rel ? null : GRIP[F.load.d.k | 0];
+      if (u < 0.24) {
+        tag = 'arm';
+        tau = 0.035;
+        const p = bowlPose(u, z, F.load.d.k);
+        for (const n of ['x', 'z', 'yaw', 'twist', 'tilt', 'lean', 'crouch']) q[n] = p[n];
+        for (const i of [0, 1]) {
+          q.hands[i].copy(p.hands[i]);
+          q.feet[i].copy(p.feet[i]);
+        }
+        elbows(q, 0.6, -0.4);
+        q.look.set(0, 0.9, 0);
+        s.ph = 0.42; // the back foot has just swung through and is about to land
+      } else {
+        const v = (2.6 / 0.7) * Math.exp(-u / 0.7),
+          end = step(u, 1.15, 1.5);
+        q.x = 0.7 + 0.5 * step(u, 0, 1.3);
+        q.z = z + bowlOn(u);
+        tag = v > 0.75 ? 'on' : 'watch';
+        tau = 0.1;
+        if (v > 0.75) {
+          if (gait(s, Math.max(v, 1.6), sdt)) snd.step(0.3, 0.1);
+          // still folded over, coming up a little with each step
+          const o = 1 - step(u, 0.3, 1);
+          q.lean += 0.55 * o;
+          q.crouch -= 0.02;
+          q.twist -= 0.5 * o;
+        } else {
+          stand(s, clock, 0.17);
+          q.crouch = 0.05;
+          q.lean = 0.16;
+          at(q.hands[0], q, 0.24, 0.26, 0.86);
+          at(q.hands[1], q, 0.24, -0.26, 0.86);
+        }
+        if (b) q.look.set(b.x, Math.max(0.3, b.y), b.z);
+        // turn to follow a ball that has gone past
+        if (b && ball.phase === 'hit') q.yaw = toward(0, Math.atan2(b.x - q.x, b.z - q.z), Math.max(end, step(ball.after, 0.15, 0.7)) * (v > 0.75 ? 0.5 : 1));
+        if (tag === 'watch') q.yaw = toward(s.yaw, q.yaw, damp(6, dt));
+      }
+    }
+    s.yaw = q.yaw;
+    settle(s, tag, dt, tau);
+    O.pose(q);
+    O.lastYaw = q.yaw;
+    if (F ? !F.rel : !ball) {
+      hold.copy(O.arm[1][2].position);
+      if (grip) hold.set(hold.x + grip[0], hold.y + grip[1], hold.z + grip[2]);
+    }
+  }
+
   // ---------- fielders ----------
   const FS = [make(), make(), make()];
   let gotT = 0,
@@ -1215,10 +1331,10 @@ const FEEL = (() => {
   };
   // someone else moved these people (toss, win scene, chase): begin from fresh next time
   const forget = () => {
-    BS.tag = null;
+    BS.tag = OS.tag = null;
     was.tag = '';
     planted.x = null;
     for (const s of FS) s.tag = null;
   };
-  return { batsman, men: men_, event, view, lens, cut: cutNow, ball: drawBall, reset, forget, get six() { return six; } };
+  return { batsman, bowler, men: men_, event, view, lens, cut: cutNow, ball: drawBall, reset, forget, get six() { return six; } };
 })();
