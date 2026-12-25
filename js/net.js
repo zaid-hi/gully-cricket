@@ -6,6 +6,30 @@ const cleanName = (n, d) =>
     .replace(/[^\p{L}\p{N} ._'-]/gu, '')
     .trim()
     .slice(0, 14) || d;
+const NOPE = 'Could not reach the matching service. Check your internet and try again.';
+// PeerJS tries out the browser's call features as it loads, which freezes the page for half a second or more.
+// Only rooms need it, so it is loaded when someone hosts or joins
+let peerLib = null;
+const peerJs = () =>
+  (peerLib ??= new Promise((y, x) => {
+    const s = document.createElement('script'),
+      bad = () => {
+        s.remove();
+        peerLib = null;
+        x(new Error(NOPE));
+      },
+      t = setTimeout(bad, 12000);
+    s.onload = () => {
+      clearTimeout(t);
+      y();
+    };
+    s.onerror = () => {
+      clearTimeout(t);
+      bad();
+    };
+    s.src = 'vendor/peerjs.js';
+    document.head.append(s);
+  }));
 class Net {
   constructor(on) {
     this.on = on;
@@ -24,12 +48,13 @@ class Net {
   get live() {
     return this.ok;
   }
-  open(id) {
+  async open(id) {
+    await peerJs();
     return new Promise((y, x) => {
       const p = new Peer(id, { debug: 0 }),
         t = setTimeout(() => {
           p.destroy();
-          x(new Error('Could not reach the matching service. Check your internet and try again.'));
+          x(new Error(NOPE));
         }, 12000);
       p.once('open', () => {
         clearTimeout(t);
@@ -47,7 +72,7 @@ class Net {
     return t === 'peer-unavailable'
       ? new Error('No match with that code. Check it, and both refresh the page.')
       : t
-        ? new Error('Could not reach the matching service. Check your internet and try again.')
+        ? new Error(NOPE)
         : e;
   }
   async host(name, four) {
