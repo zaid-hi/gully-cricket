@@ -200,6 +200,7 @@ class Awards {
     this.reset();
   }
   reset() {
+    this.was = null;
     this.n = [0, 1].map(() => ({ glass: 0, roof: 0, caught: 0, away: 0, six: 0, four: 0, x2: 0, ranOut: 0, ran: 0, dot: 0, wide: 0, bowled: 0 }));
   }
   // b: who batted, r: the ball's result
@@ -207,6 +208,7 @@ class Awards {
     const B = this.n[b],
       O = this.n[1 - b],
       wall = r.how === 'over the wall' || r.how === 'boundary';
+    this.was = this.n.map((o) => ({ ...o }));
     if (r.wide) O.wide++;
     else if (r.how === 'broke a window') B.glass++;
     else if (r.how === 'on the roof') B.roof++;
@@ -218,6 +220,11 @@ class Awards {
       else if (r.runs) B.ran += r.runs;
       else B.dot++;
     }
+  }
+  // a trial ball never happened
+  undo() {
+    if (this.was) this.n = this.was;
+    this.was = null;
   }
   chase(b, caught) {
     this.n[b][caught ? 'caught' : 'away']++;

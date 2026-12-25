@@ -658,7 +658,7 @@ class Team {
       this.wk = null;
       return;
     }
-    this.wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),25)'], { type: 'text/javascript' })));
+    this.wk = new Worker((Team.beat ??= URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),25)'], { type: 'text/javascript' }))));
     let t = performance.now();
     this.wk.onmessage = () => {
       if (T2 !== this) return;

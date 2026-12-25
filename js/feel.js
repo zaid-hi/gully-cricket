@@ -484,7 +484,7 @@ const FEEL = (() => {
       out = step((ball.runs + (ball.leg ? ball.prog : 0)) * 3, 0, 1),
       F = Math.cos(to);
     if (s.tag !== 'run' && s.tag !== 'slide' && s.tag !== 'home' && s.tag !== 'turn') {
-      s.yaw = q.yaw = B.lastYaw ?? s.yaw;
+      q.yaw = s.yaw;
       s.x0 = s.x;
     }
     // every new leg starts from the pose the last one ended in
@@ -667,7 +667,6 @@ const FEEL = (() => {
     s.yaw = q.yaw;
     settle(s, tag, dt, tau);
     O.pose(q);
-    O.lastYaw = q.yaw;
     if (F ? !F.rel : !ball) {
       hold.copy(O.arm[1][2].position);
       if (grip) hold.set(hold.x + grip[0], hold.y + grip[1], hold.z + grip[2]);

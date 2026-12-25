@@ -431,6 +431,7 @@ let ph = 'menu',
   CH = null,
   trialUsed = [0, 0],
   inbox = {},
+  heldMsgs = [], // a friend's run-up or ball that came in while this screen was still paused
   stepA = 0;
 let names = ['You', 'Computer'];
 const other = (i) => 1 - i,
@@ -677,6 +678,7 @@ function newBall(wait = 0) {
   kinds();
   goQ = [];
   inbox = {};
+  heldMsgs = [];
   lastRes = null;
   CH = null;
   show('#chase', false);
@@ -960,6 +962,7 @@ function trialAns(y) {
   }
   const S = cur();
   trialUsed[batSide()] = 1;
+  awards.undo();
   S.w--;
   S.b--;
   S.r -= lastRes.runs - (CH?.took || 0); // the ball never happened, so aunty gives the runs back
@@ -1235,8 +1238,12 @@ addEventListener('pageshow', () => {
   if (!document.hidden) setAway(false);
 });
 addEventListener('pointerdown', () => setAway(false), true);
-function onMsg(m) {
-  if (T2 && !(m = T2.take(m))) return;
+function onMsg(m, again) {
+  if (T2 && !again && !(m = T2.take(m))) return;
+  if (held() && (m.k === 'run' || m.k === 'del')) {
+    heldMsgs.push(m);
+    return;
+  }
   if (duelMsg(m)) return;
   if (m.k === 'hold') {
     foeHold = net.away = !!m.v;
@@ -1281,7 +1288,8 @@ function onMsg(m) {
     if (ph !== 'run') return;
     run.t = Math.max(run.t, run.len - 0.25);
     release(d);
-  } else if (m.k === 'sw' && !decides() && ball && num(m.s, 'x', 'y', 't'))
+  } else if (m.k === 'sw' && !decides() && ball && num(m.s, 'x', 'y', 't')) {
+    if (!ball.swing) snd.swish(!!m.s.loft);
     ball.swing = {
       x: clamp(m.s.x, -1.3, 1.3),
       y: clamp(m.s.y, 0, 1.8),
@@ -1290,7 +1298,7 @@ function onMsg(m) {
       loft: !!m.s.loft,
       steer: clamp(+m.s.steer || 0, -1.3, 1.3),
     };
-  else if (m.k === 'go' && !decides() && ball) goQ.push(m.n | 0);
+  } else if (m.k === 'go' && !decides() && ball) goQ.push(m.n | 0);
   else if (m.k === 'lead' && Number.isFinite(m.v)) inbox.lead = clamp(m.v, 0, 1);
   else if (m.k === 'cend') inbox.cend = !!m.c;
   else if (m.k === 'trial') inbox.trial = !!m.y;
@@ -1842,6 +1850,7 @@ function frame(dt, now) {
       return;
     }
   } else back = 0;
+  for (const m of heldMsgs.splice(0)) onMsg(m, true);
   gc += dt;
   pt += dt;
   if (stop > 0) {

@@ -194,6 +194,7 @@ class Net {
       c.seen = performance.now();
       if (!m || typeof m !== 'object') return;
       if (m.k === 'hi' && this.isHost) {
+        if (this.ok) return; // only the first hello starts a match
         this.foe = cleanName(m.n, 'Guest');
         this.ok = true;
         this.tx({ k: 'ok', n: this.name });
