@@ -115,7 +115,7 @@ const Lobby = {
     show('#lvb', !!t && t.host && t.seats.some((s) => !s.st));
     $('#lback').textContent = t && !t.host ? 'Leave' : 'Cancel';
     if (!t) {
-      $('#lt').textContent = 'Send either one to your friend. The match starts when they join.';
+      $('#lt').textContent = 'Send it to your friend';
       return;
     }
     const people = t.seats.filter((s) => s.st).length,

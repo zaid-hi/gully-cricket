@@ -198,7 +198,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
         t: { value: 0 },
         hw: { value: HALF },
         roof: { value: ROOF },
-        sky: { value: COL(0xc3d2da) },
+        sky: { value: COL(0x94a8b3) },
         c: { value: ['#2fa79b', '#f2b134', '#e58a8f', '#7fb7d9', '#f0dcb4', '#a9cf8d', '#e9804f', '#b69bd0'].map((c) => COL(c)) },
       },
       m = new THREE.Mesh(
@@ -219,10 +219,11 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
   vec2 rp=(ring(w.xz*2.4,t)+ring(w.xz*3.3+5.,t*1.2))*near;
   vec3 I=normalize(w-cameraPosition),n=normalize(vec3(rp.x*.09,1.,rp.y*.09)),r=reflect(I,n);
   float s=r.x>0.?1.:-1.,d=(s*hw-w.x)/(abs(r.x)<.001?.001*s:r.x),y=r.y*d,z=w.z+r.z*d;
-  int id=int(mod(floor(-z/7.8)+(s>0.?3.:0.),8.));vec3 q=c[0];for(int i=1;i<8;i++)if(i==id)q=c[i];
-  q=mix(vec3(dot(q,vec3(.33))),q,.55)*.55;q=mix(q,vec3(.12,.1,.18),smoothstep(.55,.7,fract(z*.23))*smoothstep(.75,.4,abs(y-2.1))*near*.8);
+  float hz=-z/7.8+(s>0.?3.:0.),id=mod(floor(hz),8.),ie=mod(id+1.,8.);vec3 q=c[0],q2=c[0];
+  for(int i=1;i<8;i++){if(float(i)==id)q=c[i];if(float(i)==ie)q2=c[i];}
+  q=mix(q,q2,smoothstep(.8,1.,fract(hz)));q=mix(vec3(dot(q,vec3(.33))),q,.18)*.42;q=mix(q,vec3(.12,.1,.18),smoothstep(.55,.7,fract(z*.23))*smoothstep(.75,.4,abs(y-2.1))*near*.8);
   vec3 rf=mix(q,sky,smoothstep(roof-1.2,roof+1.2,y));
-  float fr=mix(.42,.9,pow(1.-clamp(-I.y,0.,1.),2.2));
+  float fr=mix(.34,.82,pow(1.-clamp(-I.y,0.,1.),2.2));
   vec3 base=mix(vec3(.17,.15,.13),vec3(.13,.12,.11),k.y);
   vec3 o=mix(base,rf,fr)+max(0.,rp.x+rp.y)*.12;
   float edge=1.-smoothstep(.8,1.,k.x);
@@ -310,11 +311,29 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       [1, -14.4, 3.95],
       [-1, -24.4, 4.05],
     ],
-    lit = (z) => lerp(1, 0.2, smooth(-15, -44, z));
+    // old orange street lamps on an arm: two on the poles, the rest on the walls further down. Side, how far out, height, along
+    LAMPS = [
+      [-1, HALF - 1.15, 6.9, -15.6],
+      [1, HALF - 1.15, 6.9, -30.5],
+      [-1, HALF - 0.95, 6.2, -42],
+      [1, HALF - 0.95, 6.2, -52.5],
+    ],
+    SHOPZ = -0.7, // the little shop, right of the batter (js/gully.js)
+    // how much lamp light reaches a spot
+    warm = (x, y, z) => {
+      let k = 0;
+      for (const [s, a, h, b] of LAMPS) {
+        const d = (x - s * a) ** 2 + ((y - h + 2.4) * 0.8) ** 2 + (z - b) ** 2;
+        k += Math.exp(-d / 26);
+      }
+      return Math.min(k, 1);
+    },
+    lit = (z) => lerp(1, 0.42, smooth(-15, -44, z));
   function nightOn(still, frozen) {
     const scene = this.s,
       L = new Heap(),
       G = new Heap(),
+      H2 = new Heap(),
       quad = new THREE.PlaneGeometry(1, 1),
       halo = (x, y, z, w, h, c, ry = 0) => G.add(quad, c, x, y, z, 0, ry, 0, w, h, 1, 0, [0, 0, 1, 1]),
       line = [];
@@ -323,13 +342,32 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       halo(s * (HALF - 0.09), y - 0.5, z, 6.8, 5.6, '#667a90', (-s * Math.PI) / 2);
       halo(s * (HALF - 0.3), y, z, 1.9, 0.6, '#6f7f8f', (-s * Math.PI) / 2);
     }
+    for (const [s, a, y, z] of LAMPS) {
+      const arm = HALF - a - (z > -35 ? 0.28 : 0);
+      H2.box(arm + 0.1, 0.05, 0.05, '#5d6070', s * (a + arm / 2), y + 0.16, z, 0, 0, s * 0.12);
+      H2.box(0.62, 0.1, 0.24, '#767a8c', s * a, y + 0.1, z, 0, 0, s * 0.12);
+      L.box(0.46, 0.07, 0.17, '#ffd894', s * a, y + 0.02, z, 0, 0, s * 0.12);
+      halo(s * a, y - 0.02, z, 2.6, 2.6, '#b0712c');
+      halo(s * a, y - 0.02, z, 0.95, 0.95, '#ffcf8a');
+      halo(s * (HALF - 0.1), y - 1.9, z, 7.4, 7, '#7a4b1e', (-s * Math.PI) / 2);
+    }
+    // the shop's own bulb, hanging under its awning
+    {
+      const x = HALF - 0.62;
+      H2.box(0.015, 0.34, 0.015, '#1b1a2c', x, 2.62, SHOPZ);
+      L.add(new THREE.SphereGeometry(0.065, 10, 8), '#fff0c0', x, 2.42, SHOPZ);
+      halo(x, 2.42, SHOPZ, 1.5, 1.5, '#c98a3c');
+      halo(HALF - 0.14, 1.7, SHOPZ, 4.2, 3.4, '#8f5a22', -Math.PI / 2);
+    }
+    still(H2.mesh());
     // warm light spilling out round the lit windows
     WINDOWS.forEach((q, i) => {
       if (i % 3 === 1) halo(q.s * (HALF - 0.12), q.y - 0.25, q.z, 4.6, 3.8, '#c98440', (-q.s * Math.PI) / 2);
     });
     // strings of bulbs, wall to wall
     let k = 0;
-    for (let z = -11; z > -30; z -= 6.2) {
+    for (let z = -17.2; z > -36; z -= 6.2) {
+      // none nearer: it would hang across the bowler's view from above
       const s = k % 2 ? 1 : -1;
       for (let i = 0; i <= 10; i++) {
         const q = i / 10,
@@ -372,7 +410,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
     {
       const M = new Heap(),
         a = 0.79 * 2 * Math.PI,
-        b = 0.33 * Math.PI,
+        b = 0.365 * Math.PI,
         dot = (q, c, x, y, z) => M.add(new THREE.CircleGeometry(q, 40), c, x, y, z);
       dot(7.4, '#fff3cf', 0, 0, 0);
       dot(1.5, '#efdcae', -2.6, 2.2, 0.3);
@@ -412,12 +450,12 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
     const folk = N.mesh();
     scene.add(ink(folk));
     const moth = specks(
-      26,
+      15,
       (q, i, n) => {
         const [s, z, y] = TUBES[n % 3];
         q.set([s * (HALF - 0.55), y, z, Math.random() * 60], i);
       },
-      'float f=t*2.6+q.w;p=q.xyz+vec3(sin(f*1.7+q.w)*.42,sin(f*2.3)*.34+sin(f*.7)*.2,cos(f*1.3)*.75);s=.026+.016*abs(sin(f*13.));a=.8;',
+      'float f=t*2.6+q.w;p=q.xyz+vec3(sin(f*1.7+q.w)*.42,sin(f*2.3)*.34+sin(f*.7)*.2,cos(f*1.3)*.75);s=.017+.011*abs(sin(f*13.));a=.7;',
       'float d=max(abs(c.x)*.7+abs(c.y),abs(c.y)*1.3);if(d>1.)discard;gl_FragColor=vec4(.95,.92,.8,a);',
     );
     scene.add(moth);
@@ -492,6 +530,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       fog: [0x9fb0b8, 26, 105],
       hemi: [0xdbe6ec, 0x9a9184, 2.35],
       sun: [0xe6eef2, 0.55],
+      from: [5, 27, 12],
       crows: false,
       sky(g, w, h) {
         const k = g.createLinearGradient(0, 0, 0, h),
@@ -516,7 +555,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       },
       road(g, w, h, X, Z, px, sx, sz) {
         g.globalCompositeOperation = 'multiply';
-        g.fillStyle = '#93989f';
+        g.fillStyle = '#7f858e';
         g.fillRect(0, 0, w, h);
         g.globalCompositeOperation = 'source-over';
         // damp around the puddles, water running down the drains
@@ -561,6 +600,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
       fog: [0x10142e, 34, 120],
       hemi: [0xa3aeea, 0x64506e, 1.42],
       sun: [0xdfe6ff, 0.86],
+      from: [5, 27, 12], // high moon: the houses' shadow stays along the wall instead of cutting the road in half
       signs: 0x8a86a0,
       crows: false,
       glow: true,
@@ -580,7 +620,7 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
         }
         // the glow runs over the edge of the picture and comes back in on the other side
         for (const x of [w * 0.79, w * -0.21]) {
-          const y = h * 0.33,
+          const y = h * 0.365,
             q = g.createRadialGradient(x, y, 6, x, y, 60);
           q.addColorStop(0, '#fff3cf50');
           q.addColorStop(0.4, '#fff3cf1c');
@@ -611,6 +651,19 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
           g.fillRect(-1, -1, 2, 2);
           g.restore();
         }
+        // orange pools under the street lamps, and one in front of the shop
+        for (const [x, z, a, b, c] of [...LAMPS.map(([s, a, , z]) => [s * (a - 0.5), z, 5.4, 6.6, '#b87430']), [HALF - 1, SHOPZ, 2.6, 2.6, '#7a4c1e']]) {
+          g.save();
+          g.translate(X(x), Z(z));
+          g.scale(sx * a, sz * b);
+          const q = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          q.addColorStop(0, c);
+          q.addColorStop(0.45, c + '88');
+          q.addColorStop(1, c + '00');
+          g.fillStyle = q;
+          g.fillRect(-1, -1, 2, 2);
+          g.restore();
+        }
         // and warm patches under the lit ground floor windows
         WINDOWS.forEach((v, i) => {
           if (i % 3 !== 1 || v.y > 3) return;
@@ -634,9 +687,10 @@ vec2 ring(vec2 p,float t){vec2 c=floor(p),f=fract(p)-.5;float k=h1(c),a=fract(t*
           [L, 0.3],
         ])
           for (let i = 0; i < K.c.length; i += 3) {
-            const k = lit(K.p[i + 2]) * m * (1 - 0.45 * smooth(3, 8, K.p[i + 1]));
-            K.c[i] *= k * 0.86;
-            K.c[i + 1] *= k * 0.88;
+            const k = lit(K.p[i + 2]) * m * (1 - 0.45 * smooth(3, 8, K.p[i + 1])),
+              o = m < 1 ? 0 : warm(K.p[i], K.p[i + 1], K.p[i + 2]);
+            K.c[i] *= k * 0.86 + o * 0.75;
+            K.c[i + 1] *= k * 0.88 + o * 0.42;
             K.c[i + 2] *= Math.min(1.1, k * 1.08 + 0.03);
           }
       },

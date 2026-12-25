@@ -16,7 +16,7 @@ const PLACES = (() => {
   const terrace = {
     id: 'terrace',
     name: 'Terrace',
-    rule: 'Over the front wall is six. Over the side, the ball is gone and you are out.',
+    rule: 'Over the front wall is six. Over the side, the ball is lost: out!',
     half: TH,
     roof: 40, // nothing overhead to land on
     hi: 4.6, // tallest thing that throws a shadow
@@ -111,7 +111,7 @@ const PLACES = (() => {
       { t: 'folk', x: -4.93, z: -35.5, w: 0.54, h: 1.15, d: 1.3 },
     ],
   };
-  const street = { id: 'street', name: 'Street', rule: 'Break a window or land on a roof and you are out.' };
+  const street = { id: 'street', name: 'Street', rule: 'Break a window or land on a roof? Out!' };
   return { street, terrace, monsoon, night };
 })();
 const placeOk = (id) => (typeof id === 'string' && Object.hasOwn(PLACES, id) ? id : 'street');

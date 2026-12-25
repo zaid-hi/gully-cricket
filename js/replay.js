@@ -329,7 +329,8 @@ const replay = (() => {
       for (const m of p.body.skeleton.bones) {
         get(F, a, b, k, m);
         const s = lerp(F[a + 7], F[b + 7], k);
-        m.scale.set(s ? 1 : 0, s, s ? 1 : 0);
+        const w = s ? m.userData.w || 1 : 0;
+        m.scale.set(w, s, w);
         a += 8;
         b += 8;
       }
@@ -497,7 +498,7 @@ const replay = (() => {
     blob.position.set(p1.x, 0.012, p1.z);
     blob.scale.setScalar(1 + p1.y * 0.22);
     blob.material.opacity = 0.55 / (1 + p1.y * 0.5);
-    ring.visible = spot.visible = coin.visible = false;
+    spot.visible = coin.visible = false;
     world.tick(pl.d, pl.clock);
     if (dt) look(dt, pl.S[pl.i]);
     streak(c, pl.t);
@@ -574,6 +575,7 @@ const replay = (() => {
       return false;
     }
     paint(dt);
+    Person.fit(cam);
     if (!mute) ren.render(scene, cam);
     return true;
   }

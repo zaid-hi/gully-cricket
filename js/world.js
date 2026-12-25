@@ -240,6 +240,34 @@ class Heap {
     });
   }
 }
+// Every camera in the game stays inside this box, above the road and between the walls. A face that turns its back on all of it
+// (the back of a window frame, the underside of a step) can never be seen, so it goes to the end of the list and is only drawn
+// when the sun's shadow map is made
+const EYES = [-4.6, 0.1, -62, 4.6, 24, 12],
+  onlySeen = (m) => {
+    const g = m.geometry,
+      P = g.attributes.position.array,
+      I = g.index.array,
+      a = [],
+      b = [];
+    for (let i = 0; i < I.length; i += 3) {
+      const [p, q, r] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3],
+        ux = P[q] - P[p],
+        uy = P[q + 1] - P[p + 1],
+        uz = P[q + 2] - P[p + 2],
+        vx = P[r] - P[p],
+        vy = P[r + 1] - P[p + 1],
+        vz = P[r + 2] - P[p + 2],
+        n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+        best = n.reduce((s, k, j) => s + k * EYES[k > 0 ? j + 3 : j], 0);
+      (best > n[0] * P[p] + n[1] * P[p + 1] + n[2] * P[p + 2] ? a : b).push(I[i], I[i + 1], I[i + 2]);
+    }
+    g.setIndex(a.concat(b));
+    g.setDrawRange(0, a.length);
+    m.onBeforeShadow = () => g.setDrawRange(0, Infinity);
+    m.onAfterShadow = () => g.setDrawRange(0, a.length);
+    return m;
+  };
 function canvasTex(w, h, f) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -365,11 +393,11 @@ function roadTex(z0, z1, W, Hh) {
           g.fill();
         }
       } else if (q.t === 'lid') {
-        g.fillStyle = '#5d5a66';
+        g.fillStyle = PLACE.drop ? '#b9bcc4' : '#5d5a66';
         g.beginPath();
         g.ellipse(x, z, a, b, 0, 0, 7);
         g.fill();
-        g.strokeStyle = '#3d3a48';
+        g.strokeStyle = PLACE.drop ? '#8d909b' : '#3d3a48';
         g.lineWidth = 6 * px;
         g.stroke();
         g.lineWidth = 5 * px;
@@ -542,7 +570,7 @@ class World {
     );
     sky.renderOrder = 3;
     frozen(sky);
-    if (!A.sky) scene.add((this.clouds = GULLY.clouds()));
+    if (!A.sky) scene.add((this.clouds = onlySeen(GULLY.clouds())));
     wear.ledge.value.set(...(A.ledge || (PLACE.id === 'terrace' ? [-9, -9] : [3.36, ROOF - 0.62])));
     (A.build || this.street).call(this, H, B, r, still, frozen);
     if (A.add) A.add.call(this, still, frozen);
@@ -773,11 +801,12 @@ class World {
     ]) {
       wire(V(-HALF, y, z), V(HALF, y, z), 0.35, '#f5f1e4');
       const cs = ['#e2503f', '#fff3dc', '#f2b134', '#2b6f9c', '#e58a8f', '#2f9e8f'];
+      // nobody hangs washing out in the rain: only the pegs are left on the line
       for (let k = 0; k < 7; k++) {
         const x = (k - 3) * HALF * 0.255,
           yy = y - 0.175 * (1 - (x / HALF) ** 2) - 0.02;
         const h = k % 3 ? 0.75 : 1.15;
-        H.add(GULLY.cloth(0.62 + 0.2 * (k % 2), h, k), cs[(k + (z < -30 ? 2 : 0)) % 6], x, yy - h / 2, z);
+        if (PLACE.id !== 'monsoon') H.add(GULLY.cloth(0.62 + 0.2 * (k % 2), h, k), cs[(k + (z < -30 ? 2 : 0)) % 6], x, yy - h / 2, z);
         for (const q of [-0.4, 0.4]) H.box(0.02, 0.08, 0.03, '#c98a4b', x + q * (0.62 + 0.2 * (k % 2)), yy + 0.01, z);
       }
     }
@@ -811,8 +840,8 @@ class World {
     GULLY.tree(B, L, HALF + 2.6, ENDZ - 2.6, 8.6, 2.9, 8);
     GULLY.tree(B, L, -3.4, ENDZ - 5, 7.4, 2.7, 4, ['#5a8a3c', '#74a548', '#9cbf5c']);
     if (A.shade) A.shade(H, B, K, L);
-    H.split([-14, -34]).forEach(still);
-    still(B.mesh()).receiveShadow = false;
+    H.split([-14, -34]).forEach((m) => still(onlySeen(m)));
+    still(onlySeen(B.mesh())).receiveShadow = false;
     const cables = frozen(K.mesh());
     cables.material = wireM();
     cables.castShadow = false;
@@ -951,7 +980,7 @@ class World {
     }
     // light
     scene.add((this.hemi = new THREE.HemisphereLight(...(art.hemi || [0xc6d2ff, 0xe3a878, 1.6]))));
-    const D = V(16, 27, 13).normalize(),
+    const D = V(...(art.from || [16, 27, 13])).normalize(),
       mid = V(0, 0, (ENDZ + BACKZ) / 2),
       ax = V()
         .crossVectors(V(0, 0, -1), D)
@@ -1110,6 +1139,8 @@ class World {
   }
   focus() {} // shadows cover the whole street now
   puff(x, y, z, n, col = 0xe8d5b5, sz = 0.12, sp = 1.2) {
+    // a wet road throws up drops, never dust
+    if (PLACE.id === 'monsoon' && (col === 0xe8d5b5 || col === 0xe3cfae)) (col = 0xb9d3dc), (sz *= 0.6), (sp *= 1.3);
     for (let i = 0; i < n; i++) {
       const u = this.du[(this.duN = (this.duN + 1) % this.M)],
         a = Math.random() * 6.28;

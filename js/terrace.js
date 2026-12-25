@@ -232,9 +232,19 @@ function rooftop(H, B, r, still, frozen) {
     [-HALF - 5, -60, 5, 2.6],
   ])
     GULLY.tree(B, leaf, x, z, h, w, Math.round(z) + 90, undefined, D);
+  {
+    // the hoarding stands on something: a frame, two steel legs down to the roof, and struts behind
+    const c = Math.cos(-0.12),
+      s = Math.sin(-0.12),
+      at = (u, y, v, w, h, d, col, rz = 0) => B.box(w, h, d, col, 11 + u * c + v * s, y, ENDZ - 25 - u * s + v * c, 0, -0.12, rz);
+    at(0, 7.4, -0.14, 15.5, 5.7, 0.2, '#6d5a4a');
+    for (const u of [-5.4, 0, 5.4]) at(u, 1, -0.3, 0.34, 9.4, 0.34, '#55606e');
+    for (const u of [-2.7, 2.7]) for (const k of [-1, 1]) at(u, 2.6, -0.3, 0.16, 6.4, 0.16, '#55606e', k * 0.98);
+    at(0, 4.35, 0.2, 15.5, 0.12, 0.9, '#8a8f99');
+  }
   frozen(leaf.mesh());
-  H.split([-14, -34]).forEach(still);
-  still(B.mesh()).receiveShadow = false;
+  H.split([-14, -34]).forEach((m) => still(onlySeen(m)));
+  still(onlySeen(B.mesh())).receiveShadow = false;
   {
     // words painted on the walls say the rule where it matters
     const Q = new Heap(),
@@ -292,6 +302,14 @@ function rooftop(H, B, r, still, frozen) {
   K.frustumCulled = false;
   ['#e2503f', '#ffcf33', '#c2377c', '#2fa79b', '#7a4a86', '#fff3dc', '#e9804f'].forEach((c, i) => K.setColorAt(i, COL(c)));
   scene.add(K);
+  // and a string from each, bellying down to whoever is flying it on the roofs below
+  const N = 8,
+    sg = new THREE.BufferGeometry(),
+    sp = new Float32Array(7 * N * 6);
+  sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const S = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ color: 0xfff6e0, transparent: true, opacity: 0.55, fog: false }));
+  S.frustumCulled = false;
+  scene.add(S);
   this.extra = (dt, t) => {
     for (let i = 0; i < 7; i++) {
       const a = t * (0.35 + i * 0.04) + i * 2.1;
@@ -304,7 +322,18 @@ function rooftop(H, B, r, still, frozen) {
       o.scale.setScalar(1.3);
       o.updateMatrix();
       K.setMatrixAt(i, o.matrix);
+      const p = o.position,
+        gx = -24 + i * 8 + (i % 2 ? 7 : -7),
+        gz = p.z + 9;
+      for (let j = 0; j < N * 2; j++) {
+        const u = ((j + 1) >> 1) / N,
+          n = (i * N * 2 + j) * 3;
+        sp[n] = p.x + (gx - p.x) * u;
+        sp[n + 1] = p.y + (1.5 - p.y) * u - 2.2 * u * (1 - u);
+        sp[n + 2] = p.z + (gz - p.z) * u;
+      }
     }
+    sg.attributes.position.needsUpdate = true;
     K.instanceMatrix.needsUpdate = true;
     for (const m of this.wash) {
       m.kick *= Math.exp(-2.2 * dt);

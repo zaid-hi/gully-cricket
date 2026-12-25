@@ -1,18 +1,16 @@
 // Bowling on screen: the picker, what gives each ball away, the catch ring, which stumps, and the messages for a friend.
-const RUNLEN = (spin) => (spin ? 1.5 : RUNUP), // spinners stroll in, and that much the batter may know
-  RUNMAX = 0.47; // the bar runs on this long past the line
+const RUNLEN = (spin) => (spin ? 2.5 : 2.2); // spinners stroll in, and that much the batter may know
 let DU = {},
-  HIST = [];
-const duelReset = () => (DU = { again: false, decoy: null, pt: 0, soon: undefined, v: undefined, end: 0 }),
-  goodFor = (k) => {
-    const l = RUNLEN(k > 3),
-      m = l + RUNMAX;
-    return { left: ((l - GOOD) / m) * 100 + '%', width: ((2 * GOOD) / m) * 100 + '%' };
-  };
+  HIST = [],
+  LAST = null, // the ball before this one
+  REP = 0; // how many times running it has been the same
+const duelReset = () => (DU = { again: false, decoy: null, pt: 0, soon: undefined, v: undefined, end: 0 });
 // the ball leaves the hand
 function duelGo(b, bats, circle) {
   b.d.k = b.d.k | 0;
-  DU.again = b.d.k > 0 && HIST.length > 0 && HIST[HIST.length - 1] === b.d.k;
+  DU.again = HIST.length > 0 && sameBall(LAST, b.d);
+  REP = DU.again ? REP + 1 : 0;
+  LAST = b.d;
   HIST.push(b.d.k);
   b.ask = true;
   if (bats) DU.decoy = decoyOf(b.d, DU.again || circle);
@@ -89,7 +87,7 @@ function duelPress(end) {
     const e = ((ball.n - q.n) * DT) / duelScale(),
       ok = Math.abs(e) <= catchWin(q.ch);
     grab(ok ? 1 : 0);
-    DU.say = ok ? 'Good hands!' : e < 0 ? 'Too early' : 'Too late';
+    DU.say = ok ? 'Caught it!' : e < 0 ? 'Too early' : 'Too late';
     DU.err = e;
     ok ? snd.neat() : snd.click();
     return true;
@@ -248,27 +246,28 @@ function duelBuild(scene, spot) {
   spot.renderOrder = 2;
   spot.children[0].renderOrder = 2;
 }
-// which way it will bend with the hand as it is now, -1..1 in the ball's own terms
+// which way the chosen ball will bend, -1..1
 function curveNow() {
-  let sx = 0;
-  const p = run && run.pts,
-    l = p && p[p.length - 1];
-  if (l) {
-    let i = p.length - 1;
-    while (i > 0 && l[0] - p[i - 1][0] < 90) i--;
-    const up = p[i][2] - l[2],
-      dx = l[1] - p[i][1],
-      d = Math.hypot(up, dx);
-    if (up > 0 && d > 0.02) DU.sx = dx / d;
-    sx = DU.sx || 0;
+  const P = PICKS[kind];
+  return P.k === 4 ? 0.75 : P.k > 4 ? -0.6 : P.c * 0.6;
+}
+// the bar, only during the run-up
+let barWas = '';
+function barDraw() {
+  const on = !!G1 && iBowl() && ph === 'run' && !!run,
+    at = on ? (run.u === null ? 'go' : bandOf(run.u)) : '';
+  if (at !== barWas) {
+    barWas = at;
+    const e = $('#bar');
+    e.hidden = !on;
+    e.className = at;
+    $('#bv').textContent = at && at !== 'go' ? run.say : '';
+    if (touch) {
+      $('#ball').textContent = at === 'go' ? 'STOP' : 'BOWL';
+      $('#ball').classList.toggle('done', !!at && at !== 'go');
+    }
   }
-  if (run && run.fl) sx = run.fl.sx;
-  const s = clamp(Math.abs(sx) * 1.7, 0, 1);
-  return kind === 4
-    ? 0.45 + 0.45 * s
-    : kind > 4
-      ? -0.4 - 0.45 * s
-      : clamp(-sx * 1.7, -1, 1) * (kind === 0 ? 1 : kind === 1 ? 0.35 : 0.25);
+  if (on) $('#pin').style.transform = `translateY(${(-100 * (run.u ?? meterAt(run.t))).toFixed(2)}%)`;
 }
 const gp = { x: 0, y: 0 };
 let gv;
@@ -314,10 +313,10 @@ function duelDraw() {
       f = ball.f[q.i],
       p = onScreen(f.x, 1.45, f.z),
       hot = DU.v === undefined && Math.abs(left) <= catchWin(q.ch);
-    t = DU.v === undefined ? (hot ? 'NOW!' : (touch ? 'Tap' : 'Click') + ' to catch') : DU.say;
+    t = DU.v === undefined ? (hot ? 'NOW!' : 'Catch! ' + (touch ? 'Tap' : 'Click') + ' as it closes') : DU.say;
     const g = $('#grab');
-    g.style.transform = `translate(${clamp(p.x, 80, innerWidth - 80)}px,${clamp(p.y, 110, innerHeight - 130)}px)`;
-    g.firstElementChild.style.transform = `scale(${DU.v === undefined ? 1 + clamp(left, -0.12, 1.1) * 2.6 : 1 - clamp(DU.err, -0.5, 0.15) * 2.6})`;
+    g.style.transform = `translate(${clamp(p.x, 130, innerWidth - 130).toFixed(1)}px,${clamp(p.y, 110, innerHeight - 150).toFixed(1)}px)`;
+    g.firstElementChild.style.transform = `scale(${(DU.v === undefined ? 1 + clamp(left, -0.12, 1.1) * 2.6 : 1 - clamp(DU.err, -0.5, 0.15) * 2.6).toFixed(3)})`;
     g.className = DU.v === 1 || hot ? 'hot' : DU.v === 0 ? 'bad' : '';
   }
   if (t !== grabWas) {
@@ -326,16 +325,27 @@ function duelDraw() {
     $('#grab').lastElementChild.textContent = t;
   }
   // which stumps to throw at
-  const go = bowling() && ball.leg && !ball.thrown && !ball.cup && !(q && DU.v === undefined),
-    k = go ? (DU.end || 0) + (ball.side ? 'n' : 'f') : '';
+  const go = bowling() && ball.leg && !ball.thrown && !ball.cup && !(q && DU.v === undefined);
+  let turn = false;
+  if (go && ball.want) {
+    // the batter has called another run: a throw that lands after the turn has to go to the other end
+    const h = ball.held > 0 && ball.holder;
+    turn = h ? (1 - ball.prog) * RUNT < ball.held + throwT(ball, Math.hypot(h.x, h.z - (ball.side ? 0 : -17))) : true;
+  }
+  const k = go ? (DU.end || 0) + (ball.side ? 'n' : 'f') + (turn ? 't' : '') : '';
   if (k !== endWas) {
     endWas = k;
     $('#ends').hidden = !k;
-    if (k)
+    if (k) {
+      // 1 near stumps, 2 far stumps. With two batters running (2v2) both ends are good, so neither is marked
+      const good = ball.both ? 0 : !!ball.side !== turn ? 1 : 2;
       for (const b of $('#ends').children) {
-        b.setAttribute('aria-pressed', +b.dataset.v === DU.end);
-        b.lastElementChild.textContent = T2 ? T2.runsTo(+b.dataset.v) : (b.dataset.v === '1') === !!ball.side ? 'Running here' : '';
+        const v = +b.dataset.v;
+        b.setAttribute('aria-pressed', v === DU.end);
+        b.classList.toggle('best', v === good);
+        b.lastElementChild.textContent = T2 ? T2.runsTo(v) : v === good ? (turn ? 'Coming back here' : 'Batter runs here') : '';
       }
+    }
   }
 }
 // ---------- picking ----------
@@ -346,31 +356,16 @@ function duelPick(k) {
   document.activeElement?.blur();
 }
 function duelKinds() {
-  for (const b of $('#kind').children) b.classList.toggle('seen', +b.dataset.v > 0 && HIST.length > 0 && HIST[HIST.length - 1] === +b.dataset.v);
-  Object.assign($('#zone').style, goodFor(kind));
+  for (const b of $('#kind').children) b.classList.toggle('seen', !!LAST && HIST.length > 0 && LAST.k > 0 && PICKS[+b.dataset.v].k === LAST.k);
 }
 function duelHint() {
-  const n = cur().b;
-  if (kind && HIST.length && HIST[HIST.length - 1] === kind) return 'Same ball again: the batter will see where it lands';
-  return (
-    [
-      n < 1
-        ? touch
-          ? 'Hold BOWL. Let go when the ring turns green'
-          : 'Aim, hold the button, let go when the ring turns green'
-        : n < 2
-          ? 'Flick up as you let go for more pace'
-          : n < 3
-            ? 'Flick at an angle to swing it'
-            : '',
-      'Yorker: at the feet',
-      'Bouncer: up at the chest',
-      'Slower ball: they swing too soon',
-      'Leg spin: turns away from the batter',
-      'Off spin: turns in to the batter',
-      "Wrong'un: looks like leg spin, turns in",
-    ][kind]
-  );
+  const n = cur().b,
+    P = PICKS[kind],
+    s = spotFor(kind, mark);
+  if (HIST.length && sameBall(LAST, { k: P.k || (s.z > FULL ? 1 : 0), tx: s.x, tz: s.z, curl: P.c })) return 'They are ready for that one. Move the spot or change the ball';
+  if (n < 1) return touch ? 'Drag to pick a spot, then tap BOWL' : 'Pick a spot, then click to bowl';
+  if (n < 2) return 'Stop low in the yellow for a slower ball';
+  return ['', 'Swings in to the batter', 'Swings away from the batter', 'Up at the chest', 'Turns away from the batter', 'Turns in to the batter', 'Looks like leg spin, turns in'][kind];
 }
 document.querySelector('#ends').addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button');

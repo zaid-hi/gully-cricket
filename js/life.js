@@ -441,7 +441,17 @@ const Life = (() => {
         ['#ffcf33', '#2b6f9c', '#8f5b3a'],
         ['#ef5d6f', '#4d9a4f', '#b0754c'],
       ].map(([top, low, skin], i) => {
-        const k = puppet({ top, low, skin, hip: 0.1, s: 0.86, curly: i }),
+        const k = puppet({
+            top,
+            low,
+            skin,
+            hip: 0.1,
+            s: 0.86,
+            // one with hair standing up at the front, and a girl with a plait
+            ...(i
+              ? { tail: '#ffcf33', face: { w: 0.95, j: 1.2, nose: [0.75, 0.8], brow: 0.7 } }
+              : { quiff: 1, face: { w: 1.05, l: 0.94, j: 0.8, c: 0.08, nose: [0.9, 0.8], ear: 1.3, brow: 0.9 } }),
+          }),
           G = new Heap();
         for (const j of [-1, 1]) {
           rod(G, [j * 0.09, 0, 0], [j * 0.1, 0.02, 0.24], 0.092, 0.088, low);
@@ -502,7 +512,7 @@ const Life = (() => {
       });
       s.add(a.root);
       // the neighbour who leans out
-      this.nbr = puppet({ skin: '#7b4a2e', top: '#f2b134', low: '#f2b134', tash: 1, angry: 1 });
+      this.nbr = puppet({ skin: '#7b4a2e', top: '#f2b134', low: '#f2b134', tash: 1, angry: 1, curly: 1, face: { w: 1.08, j: 0.6, nose: [1.35, 1.2], brow: 1.4 } });
       s.add(this.nbr.root);
     }
     perch(k) {
@@ -784,7 +794,7 @@ const Life = (() => {
       w1.position.set(0, 0.335, 0.52);
       w1.castShadow = true;
       root.add(w0, w1);
-      const r = puppet({ skin: '#7b4a2e', top: '#e9e2d0', low: '#c7432e', belly: 1, tash: 1, hip: 1.02 });
+      const r = puppet({ skin: '#7b4a2e', top: '#e9e2d0', low: '#c7432e', belly: 1, beard: 'stubble', flat: 1, hip: 1.02, face: { w: 0.96, l: 1.06, j: 1.1, nose: [1.1, 1.15] } });
       r.tor.position.z = -0.18;
       r.tor.rotation.x = 0.22;
       root.add(r.root);
@@ -896,6 +906,9 @@ const Life = (() => {
       if (this.pool.some((b) => b.t > 0)) {
         const q = (this.card ||= document.querySelector('#score')).getBoundingClientRect();
         if (q.width) done.push({ x: q.left, y: q.top, w: q.width, h: q.height });
+        // nor how many are needed
+        const n = (this.need ||= document.querySelector('#need')).getBoundingClientRect();
+        if (n.width) done.push({ x: n.left, y: n.top, w: n.width, h: n.height });
       }
       c.updateMatrixWorld();
       for (const b of this.pool) {
@@ -1110,6 +1123,7 @@ const Life = (() => {
       return clamp(x, -3.4, 3.4);
     }
     puff(x, y, z, n, sz = 0.09, col = '#e8d5b5', up = 1) {
+      if (PLACE.id === 'monsoon' && col === '#e8d5b5') (col = '#b9d3dc'), (sz *= 0.6);
       const d = this.dust,
         c = COL(col);
       while (n--) {

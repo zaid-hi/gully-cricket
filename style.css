@@ -474,7 +474,7 @@ body[data-s='play'] #hud {
 #bowlbar {
   position: absolute;
   left: 50%;
-  bottom: 62px;
+  bottom: 72px;
   transform: translateX(-50%);
   display: none;
   gap: 12px;
@@ -482,30 +482,6 @@ body[data-s='play'] #hud {
 }
 body.bowl #bowlbar {
   display: flex;
-}
-#meter {
-  position: relative;
-  width: min(300px, 30vw);
-  height: 26px;
-  border: 3px solid var(--ink);
-  border-radius: 8px;
-  background: #fff;
-  overflow: hidden;
-}
-#zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: #35b36a;
-}
-#pin {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 6px;
-  margin-left: -3px;
-  background: var(--ink);
 }
 kbd {
   font: inherit;
@@ -697,9 +673,6 @@ button {
   gap: 7px;
   flex-wrap: wrap;
   max-width: calc(100vw - 150px);
-}
-.touch #meter {
-  width: min(250px, 48vw);
 }
 .touch #tag {
   bottom: auto;
@@ -1379,9 +1352,6 @@ body:not(.touch) .how .pc {
   max-width: none;
   justify-content: flex-start;
 }
-.touch #meter {
-  width: 100%;
-}
 
 /* the narrowest phones: Bouncer lost its last letter */
 @media (max-width: 380px) {
@@ -1426,6 +1396,20 @@ body:not(.touch) .how .pc {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+/* Keep the mark above the caption even when the photo is cropped to a strip. */
+.places [data-p='any']::after {
+  content: '?';
+  position: absolute;
+  inset: 0 0 17px;
+  display: grid;
+  place-content: center;
+  font-size: 1.12rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--lime);
+  -webkit-text-stroke: 4px var(--ink);
+  paint-order: stroke fill;
 }
 .places span {
   position: absolute;
@@ -1556,9 +1540,6 @@ body:not(.touch) .how .pc {
   font-size: 2.6rem;
 }
 #lset:empty {
-  display: none;
-}
-#lobby:not(.two) #lset {
   display: none;
 }
 #lset {
@@ -1788,9 +1769,6 @@ body:not(.touch) .how .pc {
   display: flex;
 }
 .setf #kind,
-.setf #meter {
-  display: none;
-}
 .matef.bowl #fld {
   display: none;
 }
@@ -1863,7 +1841,7 @@ body:not(.touch) .how .pc {
   margin-top: 6px;
 }
 /* how the shot was timed, next to the batter instead of in the corner */
-body.shot:not(.touch) #tag {
+body:not(.touch) #tag {
   right: auto;
   left: 60%;
   bottom: 40%;
@@ -1890,9 +1868,6 @@ body.shot:not(.touch) #tag {
     height: 40px;
     padding: 0.15em 0.4em 0;
   }
-  .touch #meter {
-    width: 46%;
-  }
   .touch.bowl #hint {
     bottom: calc(104px + env(safe-area-inset-bottom));
     max-width: 60vw;
@@ -1906,5 +1881,723 @@ body.shot:not(.touch) #tag {
   #menu {
     gap: 4px;
     padding-top: 4px;
+  }
+}
+/* phone held sideways: everything on the menu, the room code too, fits without scrolling */
+@media (max-height: 480px) and (min-width: 561px) {
+  .cols section {
+    padding: 5px 14px 7px;
+  }
+  .cols h2 {
+    font-size: 1.15rem;
+    margin-bottom: 0;
+  }
+  #jf label {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .where h2 {
+    display: none;
+  }
+  .cols section {
+    gap: 5px;
+  }
+  #jf .row {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 480px) {
+  .touch #score {
+    padding-inline: 8px;
+  }
+  .touch #sn {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 0.8rem;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* v22: a calmer menu. One set of match settings, two clear things to do */
+.cols {
+  grid-template-columns: 1.15fr 1fr;
+  width: 100%;
+  max-width: 900px;
+}
+.cols .where,
+.cols .len {
+  grid-column: 1/-1;
+}
+.places button {
+  height: 92px;
+}
+.places span {
+  font-size: 1rem;
+  padding-top: 3px;
+}
+.places [data-p='any']::after {
+  inset: 0 0 24px;
+  font-size: 2rem;
+}
+.cols section {
+  gap: 11px;
+}
+.cols .solo {
+  border-left: 3px solid var(--ink);
+}
+.cols .solo .big {
+  margin-top: auto;
+}
+.cols .solo .lb {
+  display: block;
+  margin-bottom: 0;
+}
+.cols .solo .seg button {
+  padding-block: 0.42em 0.3em;
+}
+#menu .big {
+  font-size: 1.4rem;
+}
+.len {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 20px;
+  border-top: 3px solid var(--ink);
+}
+.len .seg {
+  flex: 1;
+}
+.cols .how {
+  grid-column: 1/-1;
+  border-left: 0;
+  border-top: 3px solid var(--ink);
+  padding-block: 10px 9px;
+}
+.how summary {
+  font-weight: 800;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.how details[open] {
+  max-height: 34vh;
+  overflow: auto;
+}
+.how dl {
+  margin-top: 8px;
+}
+@media (min-width: 981px) and (max-height: 860px) {
+  #menu h1 {
+    font-size: clamp(3rem, 15vh, 8rem);
+  }
+}
+@media (max-width: 560px) {
+  .cols {
+    grid-template-columns: 1fr;
+  }
+  .cols .solo {
+    border-left: 0;
+    border-top: 3px solid var(--ink);
+  }
+  .places button {
+    height: 62px;
+  }
+  .places span {
+    font-size: 0.72rem;
+  }
+  .places [data-p='any']::after {
+    inset: 0 0 17px;
+    font-size: 1.4rem;
+  }
+  .len {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .len h2 {
+    display: none;
+  }
+  .len .seg {
+    flex: 1 1 100%;
+  }
+}
+@media (max-height: 480px) {
+  .places button {
+    height: 44px;
+  }
+  .places [data-p='any']::after {
+    inset: 0 0 17px;
+    font-size: 1.12rem;
+  }
+  .places span {
+    font-size: 0.86rem;
+    padding-top: 2px;
+  }
+  .cols .len {
+    padding: 5px 14px;
+  }
+  #menu .big {
+    font-size: 1.15rem;
+  }
+}
+
+/* words during play: bigger, and close to what they are about */
+body:not(.touch) {
+  & #score {
+    padding: 12px 22px 8px;
+    min-width: 200px;
+    font-size: 1.12rem;
+  }
+  & #sr {
+    font-size: 3.6rem;
+  }
+  & #log {
+    top: 184px;
+  }
+  & #tag {
+    font-size: 1.75rem;
+    line-height: 1.12;
+  }
+  & #hint {
+    font-size: 1.35rem;
+    padding: 9px 22px 5px;
+    border-radius: 12px;
+  }
+  & #kind button,
+  & #fld {
+    font-size: 1.12rem;
+  }
+}
+body.bowl:not(.touch) #tag {
+  left: 0;
+  right: 0;
+  top: 84px;
+  bottom: auto;
+  text-align: center;
+}
+#hint.go {
+  background: var(--sun);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  font-weight: 800;
+  animation: gopop 0.7s ease-in-out infinite alternate;
+}
+body:not(.touch) #hint.go {
+  bottom: 13vh;
+  font-size: 2.1rem;
+}
+@keyframes gopop {
+  to {
+    scale: 1.07;
+  }
+}
+#beat {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#beat i,
+#beat b {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+}
+#beat b {
+  border: 3px solid #fffaebcc;
+}
+#beat i {
+  border: 5px solid var(--sun);
+  box-shadow: 0 0 0 2px var(--ink);
+  will-change: transform;
+}
+#beat.hot i {
+  border-color: #35b36a;
+}
+#beat span {
+  position: absolute;
+  top: 66px;
+  left: -150px;
+  width: 300px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.4rem;
+  color: #fff;
+  -webkit-text-stroke: 0.28em var(--ink);
+  paint-order: stroke fill;
+}
+#ends button {
+  width: 208px;
+  height: 100px;
+  font-size: 1.25rem;
+}
+#ends .best:not([aria-pressed='true']) {
+  background: var(--sun);
+}
+#ends small {
+  font-size: 0.98rem;
+}
+#toss.card {
+  width: min(460px, 92vw);
+}
+#rule,
+#lt,
+#sub {
+  text-wrap: balance;
+}
+@media (prefers-reduced-motion: reduce) {
+  #hint.go {
+    animation: none;
+  }
+}
+
+/* v22 cards: one clear thing to do on each */
+#lobby:not(.two) {
+  width: min(480px, 92vw);
+  gap: 14px;
+}
+#lobby:not(.two) #code {
+  font-size: clamp(3.6rem, 17vw, 5.6rem);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  padding: 16px 0 4px 0.12em;
+  margin-right: 0;
+}
+#lobby:not(.two) .row button {
+  font-size: 1.4rem;
+}
+#lt {
+  font-weight: 600;
+}
+#lw {
+  font-weight: 800;
+  font-size: 1.2rem;
+}
+#lobby.two #lw {
+  display: none;
+}
+#lw i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sea);
+  margin-right: 3px;
+  animation: hopdot 1s ease-in-out infinite;
+}
+#lw i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+#lw i:nth-child(3) {
+  animation-delay: 0.28s;
+}
+@keyframes hopdot {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-7px);
+  }
+}
+#toss.card {
+  width: min(540px, 94vw);
+}
+#tt {
+  font-size: 1.7rem;
+}
+#tb button {
+  font-size: 1.55rem;
+  padding-block: 0.42em 0.3em;
+}
+#tb button[data-say]::after {
+  content: attr(data-say);
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+#rule {
+  border-top: 2px solid #241a4526;
+  padding-top: 9px;
+  font-size: 1.08rem;
+}
+#sub {
+  font-size: clamp(1.15rem, 2.4vw, 2rem);
+}
+#set #res {
+  margin-bottom: 6px;
+}
+#ot p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  padding: 7px 14px 2px;
+  border-radius: 9px;
+}
+#ot b {
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+#ot .w {
+  background: var(--sun);
+}
+#ot {
+  font-weight: 600;
+}
+@media (max-height: 480px) {
+  #lobby:not(.two) {
+    gap: 8px;
+    padding-block: 12px;
+  }
+  #lobby:not(.two) #code {
+    font-size: 3.4rem;
+    padding-top: 9px;
+  }
+  #tt {
+    font-size: 1.3rem;
+  }
+  #tb button {
+    font-size: 1.25rem;
+  }
+  #ot p {
+    font-size: 1.05rem;
+    padding: 4px 10px 1px;
+  }
+  #ot b {
+    font-size: 1.3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lw i {
+    animation: none;
+  }
+}
+/* a sideways phone is short: a smaller ring, or it hides the batter */
+@media (max-height: 480px) {
+  #beat i,
+  #beat b {
+    left: -23px;
+    top: -23px;
+    width: 46px;
+    height: 46px;
+    border-width: 3px;
+  }
+  #beat span {
+    top: 34px;
+    font-size: 1.1rem;
+  }
+}
+
+/* after the first picture review */
+#beat i,
+#beat b {
+  left: -28px;
+  top: -28px;
+  width: 56px;
+  height: 56px;
+}
+#beat i {
+  border-width: 4px;
+  border-color: #fff;
+}
+#beat b {
+  border-width: 2px;
+}
+#beat span {
+  top: 52px;
+}
+#wl {
+  font-weight: 700;
+  line-height: 1.15;
+}
+.touch #wl {
+  display: none;
+}
+#prog {
+  position: absolute;
+  left: 50%;
+  bottom: calc(13vh + 74px);
+  width: 226px;
+  height: 14px;
+  margin-left: -113px;
+  background: var(--ink);
+  border-radius: 7px;
+}
+#prog i {
+  position: absolute;
+  left: 2px;
+  top: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sun);
+  border: 3px solid var(--ink);
+}
+.touch #prog {
+  bottom: auto;
+  top: 34vh;
+}
+#trial {
+  width: min(480px, 92vw);
+}
+#trial .row {
+  display: flex;
+  gap: 10px;
+}
+#trial .row button {
+  flex: 1;
+  font-size: 1.2rem;
+  white-space: nowrap;
+}
+#trial p:first-child {
+  font-size: 1.7rem;
+  margin-bottom: 8px;
+}
+#tbar {
+  height: 10px;
+  margin-top: 9px;
+  background: var(--ink);
+  border-radius: 5px;
+  padding: 2px;
+}
+#tbar i {
+  display: block;
+  height: 100%;
+  background: var(--sun);
+  border-radius: 3px;
+  transform-origin: left;
+  animation: drain 3.2s linear both;
+}
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (max-height: 480px) {
+  #beat i,
+  #beat b {
+    left: -21px;
+    top: -21px;
+    width: 42px;
+    height: 42px;
+    border-width: 3px;
+  }
+}
+/* ===== BOWLING AND FIELDING UX (helper: bowling). Everything for the bowl bar, release words, catch ring and
+   stumps cards lives in this one block ===== */
+/* catch ring: the same picture as the batting ring. A yellow ring closes on a pale one and goes green */
+#grab i,
+#grab b {
+  left: -46px;
+  top: -46px;
+  width: 92px;
+  height: 92px;
+}
+#grab b {
+  border: 4px solid #fffaeb;
+  background: #fffaeb2e;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#grab i {
+  border: 7px solid var(--sun);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#grab.hot i,
+#grab.hot b {
+  border-color: #35b36a;
+}
+#grab.bad i,
+#grab.bad b {
+  border-color: var(--brick);
+}
+#grab span {
+  top: 60px;
+  left: -170px;
+  width: 340px;
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+#grab.hot span {
+  color: var(--sun);
+  font-size: 2.2rem;
+}
+.touch #grab span {
+  left: -125px;
+  width: 250px;
+  font-size: 1.25rem;
+}
+.touch #grab.hot span {
+  font-size: 1.8rem;
+}
+/* which stumps: one word on top, the good end big and yellow, the other one quiet */
+#ends::before {
+  content: 'Throw!';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.9rem;
+  line-height: 1;
+  color: #fff;
+  -webkit-text-stroke: 0.24em var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+#ends button b {
+  font-size: 1.15em;
+}
+#ends kbd {
+  opacity: 0.8;
+}
+#ends .best:not([aria-pressed='true']) {
+  scale: 1.07;
+}
+#ends .best small {
+  color: var(--ink);
+  font-weight: 800;
+}
+#ends:has(.best) button:not(.best):not([aria-pressed='true']) {
+  background: #fffaeb;
+  opacity: 0.8;
+}
+.touch #ends::before {
+  font-size: 1.5rem;
+}
+/* ===== end of BOWLING AND FIELDING UX ===== */
+@media (max-width: 370px) {
+  .places span,
+  #places button:last-child span::before {
+    font-size: 0.6rem;
+  }
+}
+
+/* bowling: the bar the marker runs up and down. The bands follow BAND in bowl.js */
+#bar {
+  position: fixed;
+  left: 27vw;
+  top: 50%;
+  height: 46vh;
+  width: 40px;
+  margin-top: -20vh;
+  z-index: 2;
+  pointer-events: none;
+}
+#bar > i {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--ink);
+  border-radius: 12px;
+  background: linear-gradient(
+    to top,
+    #d8452e 0 20%,
+    #ffcf33 20% 45%,
+    #35b36a 45% 65%,
+    #2f7dff 65% 73%,
+    #35b36a 73% 81%,
+    #d8452e 81%
+  );
+}
+#pin {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+#pin::after {
+  content: '';
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  bottom: -7px;
+  height: 14px;
+  background: #fff;
+  border: 4px solid var(--ink);
+  border-radius: 7px;
+}
+#bv {
+  position: absolute;
+  right: 58px;
+  top: 24%;
+  width: max-content;
+  font-weight: 800;
+  font-size: 2.1rem;
+  line-height: 1.05;
+  color: #fff;
+  -webkit-text-stroke: 0.26em var(--ink);
+  paint-order: stroke fill;
+}
+#bar:not(.go) #bv {
+  animation: cardpop 0.25s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+#bar.best #bv {
+  color: #8fc1ff;
+}
+#bar.under #bv,
+#bar.over #bv {
+  color: #ff9a86;
+}
+.bowl.runup:not(.touch) #hint {
+  left: 0;
+  right: 0;
+  bottom: 16px;
+}
+.touch #bar {
+  left: calc(30px + env(safe-area-inset-left));
+  width: 34px;
+}
+.touch #bv {
+  right: auto;
+  left: 56px;
+  font-size: 1.5rem;
+}
+@media (max-height: 480px) {
+  #bar {
+    height: 56vh;
+    margin-top: -20vh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #bar:not(.go) #bv {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .touch #kind button {
+    font-size: 0.72rem;
+  }
+}
+@media (max-width: 370px) {
+  .touch #kind button {
+    font-size: 0.64rem;
+  }
+}
+#ball.done {
+  visibility: hidden;
+}
+.touch.bowl.runup #hint {
+  left: 0;
+  right: 0;
+  margin: auto;
+  width: max-content;
+}
+@media (max-height: 480px) {
+  .touch.bowl:not(.runup):not(.setf) #hint {
+    left: calc(196px + env(safe-area-inset-left));
+    bottom: calc(14px + env(safe-area-inset-bottom));
   }
 }

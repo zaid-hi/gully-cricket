@@ -118,8 +118,8 @@ class Team {
     this.role = '';
     this.capT = 0;
     const X = [
-      { shirt: 0xe2503f, num: 11, pant: 0x2b3a67, skin: 0x7b4a2e, cap: 0x2b3a67 },
-      { shirt: 0x1f8f95, num: 33, pant: 0x5a4030, skin: 0xb07a50, cap: 0xf2b134 },
+      { shirt: 0xe2503f, num: 11, pant: 0x2b3a67, skin: 0x7b4a2e, flat: 1, thick: 0.018, beard: 'stubble', fat: 0.3, bulk: 1.12, face: { w: 1.04, l: 1.06, j: 0.35, nose: [1.2, 1.1], brow: 1.3 } },
+      { shirt: 0x1f8f95, num: 33, pant: 0x5a4030, skin: 0xb07a50, cap: 0xf2b134, glasses: 1, fat: -0.6, bulk: 0.92, face: { w: 0.92, l: 1.1, j: 1.1, nose: [0.9, 1.25] } },
     ];
     // made once, then kept for the next room
     Team.kit ||= { a: new Person(scene, X[0]), b: new Person(scene, X[1]), bat: makeBat(), c: [...batter], m: men[0] };
@@ -730,7 +730,7 @@ class Team {
     if (r !== this.role || first) {
       const t = { st: 'You bat', ru: 'You run', bo: 'You bowl', fi: 'You field' }[r.slice(0, 2)],
         w = { st: this.name(R.ru) + ' runs with you', ru: this.name(R.st) + ' is on strike', bo: this.name(R.fi) + ' fields', fi: this.name(R.bo) + ' bowls' }[r.slice(0, 2)];
-      if (first) banner(t, G1.inn > 1 ? 'Tied! One ball each' : G1.inn % 2 ? `${G1.inns[G1.inn - 1].r + 1} to win` : PLACE.rule, 0);
+      if (first) banner(t, innsText(), 0);
       else banner('', t + ' now. ' + w, 0);
     }
     this.role = r;
@@ -923,7 +923,7 @@ class Team {
     if (this.is('st'))
       return batHint(n);
     if (this.is('ru')) return 'You are the runner. After the hit, ' + (touch ? 'tap RUN' : 'click or press W') + ' to call a run';
-    if (this.is('bo')) return ph === 'run' ? (run.load ? '' : 'Let go on green') : ph === 'live' ? '' : duelHint();
+    if (this.is('bo')) return ph === 'run' ? (run.load || run.u !== null ? '' : (touch ? 'Tap' : 'Click') + ' to stop it on blue') : ph === 'live' ? '' : duelHint();
     if (this.is('fi')) return 'You are fielding. You take the catches and pick the stumps to throw at';
     return '';
   }

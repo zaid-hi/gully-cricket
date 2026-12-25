@@ -16,7 +16,6 @@ let world,
   ghost,
   blob,
   trail,
-  ring,
   spot,
   coin,
   stumps = [],
@@ -71,15 +70,17 @@ function build() {
   usePlace(PLACES[PlacePick.next()]);
   world = new World(scene);
   const K = [
-    { shirt: 0xe2503f, num: 7, pant: 0x2b3a67, trim: 0xffd23e },
-    { shirt: 0x1f8f95, num: 18, pant: 0x5a4030, skin: 0x8a5535, trim: 0xf6efdc, curly: 1, top: 0.03, thick: 0.03, tash: 1 },
+    // a lean teenager with a quiff, and a broad man with curls and a moustache. Same height: the bat and stumps are fitted to them
+    { shirt: 0xe2503f, num: 7, pant: 0x2b3a67, trim: 0xffd23e, quiff: 1, fat: -0.5, face: { w: 0.94, l: 1.05, j: 1.15, nose: [0.85, 1], brow: 1.15 } },
+    { shirt: 0x1f8f95, num: 18, pant: 0x5a4030, skin: 0x7d4c2f, trim: 0xf6efdc, curly: 1, top: 0.045, thick: 0.045, tash: 1, fat: 0.45, bulk: 1.12, face: { w: 1.07, l: 0.98, j: 0.55, nose: [1.4, 1.15], brow: 1.35 } },
   ];
   batter = [new Person(scene, K[0]), new Person(scene, K[1])];
   bowler = batter;
   men = [
-    { shirt: 0xf2b134, num: 10, cap: 0x27598f, trim: 0x27598f, pant: 0x4a5568 },
-    { shirt: 0x7a4a86, num: 45, skin: 0x7b4a2e, beard: 1, pant: 0xb9a27c },
-    { shirt: 0x4d9a4f, num: 3, skin: 0xa56b45, cap: 0xc7432e, trim: 0xf6efdc, pant: 0x34495e },
+    // a small boy in a big cap, somebody's father, and a girl with a plait
+    { shirt: 0xf2b134, num: 10, cap: 0x27598f, trim: 0x27598f, pant: 0x4a5568, skin: 0xa56b45, size: 0.84, head: 1.14, bulk: 0.92, grin: 1, face: { w: 1.05, l: 0.93, j: 0.7, c: 0.1, nose: [0.85, 0.75], ear: 1.35, brow: 0.8 } },
+    { shirt: 0x7a4a86, num: 45, skin: 0x6f432a, hair: 0x5d5760, beard: 1, bald: 1, old: 1, glasses: 1, pant: 0xb9a27c, fat: 1, bulk: 1.1, face: { w: 1.08, l: 1, j: 0.6, c: 0.05, nose: [1.35, 1.2], brow: 1.3 } },
+    { shirt: 0x4d9a4f, num: 3, skin: 0xb98055, tail: 0xe2503f, band: 0xffd23e, trim: 0xf6efdc, pant: 0x34495e, size: 0.94, fat: -0.7, bulk: 0.88, top: 0.01, nape: -0.62, grin: 1, face: { w: 0.96, l: 1, j: 1.25, nose: [0.75, 0.85], brow: 0.7 } },
   ].map((o) => new Person(scene, o));
   life = new Life(scene, world, snd);
   life.place(world);
@@ -136,10 +137,6 @@ function build() {
         depthTest: false,
       }),
     );
-  ring = ringOf(0.25, 0.31, 0xffffff, 0.95);
-  ring.rotation.x = -Math.PI / 2;
-  ring.renderOrder = 5;
-  scene.add(ring);
   spot = ringOf(0.19, 0.245, 0xffcf33, 0.95);
   spot.add(ringOf(0, 0.055, 0xffcf33, 0.95));
   spot.rotation.x = -Math.PI / 2;
@@ -519,7 +516,7 @@ function hostToss() {
 function startToss(o, seed = newSeed(), place = PlacePick.next()) {
   goPlace(place);
   if (T2) T2.newToss();
-  $('#rule').textContent = PLACE.name + ': ' + PLACE.rule;
+  $('#rule').textContent = 'House rule: ' + PLACE.rule;
   awards.reset();
   talk.clear();
   trialUsed = [0, 0];
@@ -573,6 +570,7 @@ function tossTop() {
     (S.n > 1 ? `Best of 3, match ${S.played + 1}` + (S.played ? ': ' + S.long(names) : '') + '\n' : '') +
     (L && 'All matches: ' + L);
 }
+const SAY = { 'Bat first': 'Set a score', 'Bowl first': 'Then chase it' };
 function tossUI(t, b) {
   show('#toss', true);
   $('#tt').textContent = t;
@@ -581,6 +579,7 @@ function tossUI(t, b) {
     ...b.map(([n, f]) => {
       const e = document.createElement('button');
       e.textContent = n;
+      if (SAY[n]) e.dataset.say = SAY[n];
       e.onclick = () => {
         snd.click();
         f();
@@ -646,16 +645,26 @@ function pick(c, far) {
     solo ? 500 : 800,
   );
 }
+// what this innings is about, in one line
+function innsText() {
+  if (G1.inn > 1) return 'Tied! One ball each';
+  const b = lim().b,
+    n = G1.inn ? G1.inns[G1.inn - 1].r + 1 : 0;
+  // in a chase the box at the top already says how many are needed
+  if (n) return bats() ? 'Chase it down' : `Don't let them get to ${n}`;
+  return bats() ? `Score as many as you can in ${b} balls` : `Keep the score down for ${b} balls`;
+}
 function nextInns() {
   lastBig = false;
   HIST = [];
+  LAST = null;
+  REP = 0;
   fresh = true;
   G1.inn++;
   G1.inns.push({ r: 0, w: 0, b: 0, log: [] });
   if (T2) T2.inns();
-  const t = iBat() ? 'You bat' : 'You bowl';
-  banner(t, G1.inn > 1 ? 'Tied! One ball each' : G1.inn % 2 ? `${G1.inns[G1.inn - 1].r + 1} to win` : PLACE.rule, 0);
-  newBall(1.4);
+  banner(iBat() ? 'You bat' : 'You bowl', innsText(), 0);
+  newBall(2.2);
 }
 function newBall(wait = 0) {
   if (T2) T2.newBall();
@@ -727,7 +736,7 @@ function kinds() {
 function startRun(spin = iBowl() && kind > 3) {
   if (held()) return;
   const plan = cpuBowls() ? duelBall(lv(), HIST, lastBig) : null;
-  run = { t: 0, rel: 0, pts: [], down: iBowl(), plan, len: RUNLEN(plan ? plan.spin > 0 : spin) };
+  run = { t: 0, rel: 0, u: null, say: '', plan, len: RUNLEN(plan ? plan.spin > 0 : spin) };
   ph = 'run';
   if (iBowl() || cpuBowls()) send({ k: 'run', f: field, s: (plan ? plan.spin > 0 : spin) ? 1 : 0 });
 }
@@ -756,13 +765,13 @@ function letFly(d) {
       const g = clamp(lagOf('rate'), 20, T2 ? 600 : 420) / 1000 + 0.13;
       rate = ball.see.t / (ball.see.t + g);
     } else {
-      const s = duelSwing(d, lv(), HIST);
+      const s = duelSwing(d, lv(), HIST, REP);
       botPlan = s;
     }
   }
   snd.whoosh(d.pace);
   if (!bats()) {
-    const k = !d.k && Math.abs(d.curl) > 0.3 ? 'Swing' : BALLS[d.k].n;
+    const k = !d.k && Math.abs(d.curl) > 0.3 ? (d.curl < 0 ? 'In swing' : 'Out swing') : d.k ? BALLS[d.k].n : 'Straight';
     tag(`${k}, ${Math.round(d.pace * 3.6)} km/h` + (run.note ? '\n' + run.note : ''));
   } else if (DU.again) tag('Same ball again');
 }
@@ -808,12 +817,15 @@ function doRun() {
     else if (ball.go()) send({ k: 'go', n: ball.n });
   }
 }
+let noRun = 0;
 function finish(res) {
   if (ph !== 'live') return;
   ph = 'dead';
   lastRes = res;
   lastBig = res.runs > 3;
-  if (iBat() && ball && !ball.hitInfo) tag([whyMissed(), BALLS[ball.d.k].n].filter(Boolean).join('\n'));
+  if (iBat() && ball && !ball.hitInfo) tag([whyMissed(), ball.d.k ? 'It was a ' + BALLS[ball.d.k].n.toLowerCase() : ''].filter(Boolean).join('\n'));
+  // a hit that nobody ran for looks like nothing happened, so say so
+  else if (!res.out && !res.wide && !res.runs) tag(iBat() && !ball.hitInfo.block && noRun++ < 3 ? 'No run\n' + (touch ? 'Tap RUN' : 'Click') + ' after a hit to score' : 'No run');
   const S = cur();
   if (res.wide) {
     S.r++;
@@ -1017,7 +1029,18 @@ function gameOver() {
       : w === batSide()
         ? `Chased it down with ${3 - S.w} ${3 - S.w === 1 ? 'wicket' : 'wickets'} left.`
         : `By ${I[0].r - S.r} ${I[0].r - S.r === 1 ? 'run' : 'runs'}.`;
-  $('#ot').textContent = `${names[G1.first]} ${I[0].r}/${I[0].w}, ${names[other(G1.first)]} ${I[1].r}/${I[1].w}. ${by}`;
+  $('#ot').replaceChildren(
+    ...[0, 1].map((i) => {
+      const p = i ? other(G1.first) : G1.first,
+        e = document.createElement('p'),
+        s = document.createElement('b');
+      s.textContent = `${I[i].r}/${I[i].w}`;
+      e.append(names[p] + ' ', s);
+      if (p === w) e.className = 'w';
+      return e;
+    }),
+    by,
+  );
   series.end(w);
   {
     const n = [names[me], names[other(me)]],
@@ -1205,12 +1228,8 @@ function syncHold() {
 function setAway(v) {
   if (v === away) return;
   away = v;
-  if (v && run && run.down && !run.rel && !iBat()) {
-    run.down = false;
-    run.up = run.len;
-    run.fl = { s: 1.2, sx: 0 };
-  }
-  /* the bowler let go by leaving: bowl a plain straight one */ syncHold();
+  if (v && run && run.u === null && !run.rel && iBowl()) run.u = 0.55;
+  /* the bowler left in the run-up: it goes on with a plain good one */ syncHold();
 }
 let holdWas = '';
 function holdUI() {
@@ -1369,7 +1388,8 @@ function hud() {
   const S = cur(),
     L = lim(),
     o = (n) => Math.floor(n / 6) + '.' + (n % 6);
-  $('#sn').textContent = (T2 ? names[batSide()].replace(' team', '') : names[batSide()]) + ' batting';
+  const bn = names[batSide()];
+  $('#sn').textContent = (bn === 'You' ? "You're" : T2 ? bn.replace(' team', '') : bn) + ' batting';
   const sc = S.r + '/' + S.w,
     sr = $('#sr');
   if (sr.textContent !== sc) {
@@ -1387,6 +1407,8 @@ function hud() {
   $('#sg').textContent = series.short(me);
   document.body.classList.toggle('ser', series.n > 1);
   $('#so').textContent = G1.inn > 1 ? 'One-ball shootout' : `Over ${o(S.b)} of ${G1.overs}`;
+  const wl = L.w - S.w;
+  $('#wl').textContent = G1.inn > 1 ? '' : wl < 1 ? '' : wl === 1 ? 'Last wicket' : wl + ' wickets left';
   const n = G1.inn % 2 ? G1.inns[G1.inn - 1].r + 1 - S.r : 0;
   const lb = L.b - S.b,
     w = names[batSide()],
@@ -1421,11 +1443,11 @@ function batHint(n) {
   if (ph === 'live' || n > 2) return '';
   return touch
     ? [
-        'Drag to line the bat up. Tap HIT as the ball arrives',
+        'Drag to line the bat up. Tap HIT when the ring turns green',
         'LOB goes over the top',
         'Bat to one side of the ball sends it that way',
       ][n]
-    : ['Bat follows your mouse. Click as the ball arrives', 'Right click or Space lobs it', 'Hold A or D to aim'][n];
+    : ['The bat follows your mouse. Click when the ring turns green', 'Right click or Space lobs it', 'Hold A or D to hit it left or right'][n];
 }
 // swung and missed: say what was wrong, the biggest mistake first
 function whyMissed() {
@@ -1436,12 +1458,44 @@ function whyMissed() {
     x = (s.x - f.x) / 0.13,
     y = (s.y - f.y) / 0.3,
     m = Math.max(Math.abs(t), Math.abs(x), Math.abs(y));
-  if (m === Math.abs(t)) return t < 0 ? 'Too early' : 'Too late';
+  if (m === Math.abs(t)) return t < 0 ? 'Too early, wait for it' : 'Too late, click sooner';
   if (m === Math.abs(x)) return x < 0 ? 'Bat too far left' : 'Bat too far right';
   return y < 0 ? 'Bat too low' : 'Bat too high';
 }
+// a ring that closes on the bat as the ball arrives, the same idea as the catch ring. It shows when to click, never where the ball is
+let ringOn = store('gullyRing', '1') === '1',
+  ringWas = '';
+function timing() {
+  const on = ringOn && G1 && ph === 'live' && iBat() && ball && ball.phase === 'bowl' && !ball.swing && ball.see,
+    left = on ? (ball.see.t - TC + HEAD - ball.t) / duelScale() : 9,
+    k = !on || left > 0.5 || left < -0.14 ? '' : left < 0.13 ? 'hot' : 'on',
+    e = $('#beat');
+  if (k !== ringWas) {
+    ringWas = k;
+    e.hidden = !k;
+    e.className = k;
+    e.lastElementChild.textContent = k && cur().b < 2 ? (touch ? 'Tap' : 'Click') + ' on green' : '';
+  }
+  if (!k) return;
+  const p = onScreen(shown.x, shown.y, BATZ);
+  e.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+  e.firstElementChild.style.transform = `scale(${(1 + clamp(left, -0.08, 0.5) * 2.4).toFixed(3)})`;
+}
+// how far the batter has got: end to end, green when the bat is in
+let progWas = false;
+function runBar() {
+  const on = G1 && ph === 'live' && bats() && ball && ball.phase === 'hit' && ball.leg > 0;
+  if (on !== progWas) {
+    progWas = on;
+    $('#prog').hidden = !on;
+  }
+  if (on) $('#prog').firstElementChild.style.transform = `translateX(${(clamp(ball.prog, 0, 1) * 200).toFixed(1)}px)`;
+}
 function hint() {
-  let t = T2 ? T2.hint() : '';
+  timing();
+  runBar();
+  let t = T2 ? T2.hint() : '',
+    go = false;
   if (
     G1 &&
     !T2 &&
@@ -1451,36 +1505,43 @@ function hint() {
     ball.phase === 'hit' &&
     !ball.thrown &&
     !(ball.held > 0) &&
-    ball.after > 0.15
-  )
+    ball.after > 0.15 &&
+    !(ball.b.p.y > 4 && ball.b.v.y > 0) // still climbing towards the roofs: watch it first
+  ) {
+    go = true;
     t = ball.leg
       ? ball.prog > 0.45 && !ball.want
         ? touch
-          ? 'Tap RUN again for another'
-          : 'Click again for another'
+          ? 'Tap RUN for another'
+          : 'Click for another run'
         : ''
       : touch
         ? 'Tap RUN to take a run'
-        : 'Click or press W to run';
+        : 'RUN! Click anywhere';
+  }
   if (
     G1 &&
     !T2 &&
-    ((ph === 'wait' && pt > -0.4) || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl'))
+    ((ph === 'wait' && pt > (cur().b ? -0.4 : -1.5)) || ph === 'aim' || ph === 'run' || (ph === 'live' && ball && ball.phase === 'bowl'))
   ) {
     const n = cur().b;
     if (iBat()) t = !solo && foeRdy < ballNo ? 'Waiting for ' + net.foe : batHint(n);
     else if (!solo && foeRdy < ballNo) t = 'Waiting for ' + net.foe;
-    else if (ph === 'run') t = run.load ? '' : 'Let go on green';
+    else if (ph === 'run') t = run.load || run.u !== null ? '' : (touch ? 'Tap' : 'Click') + ' to stop it on blue';
     else if (ph !== 'live') t = duelHint();
   }
-  if ($('#hint').textContent !== t) $('#hint').textContent = t;
+  if ($('#hint').textContent !== t) {
+    $('#hint').textContent = t;
+    $('#hint').className = go ? 'go' : '';
+  }
 }
 
 // ---------- controls ----------
 const ray = new THREE.Raycaster(),
   mouse = new THREE.Vector2(),
   hitP = V(),
-  pBat = new THREE.Plane(V(0, 0, 1), 0.82);
+  pBat = new THREE.Plane(V(0, 0, 1), 0.82),
+  pRoad = new THREE.Plane(V(0, 1, 0), 0);
 let mark = { x: 0, z: -4.5 },
   fresh = false; // a new innings: the bat waits in a normal stance until the mouse moves, wherever the last button was
 function point() {
@@ -1498,20 +1559,34 @@ function point() {
       aim.y = clamp(hitP.y, 0.12, 1.6);
     }
   } else if (ph === 'wait' || ph === 'aim') {
-    // the pitch looks short from the bowler's end, so half the screen covers its whole length
-    mark.x = clamp(-mouse.x * 2.4, -0.95, 0.95);
-    mark.z = clamp(lerp(-9, -1.5, (mouse.y + 0.8) / 1.1), -9, -1.5);
+    // the marker is where the pointer meets the road
+    if (cam.was === 2 && ray.ray.intersectPlane(pRoad, hitP)) {
+      mark.x = clamp(hitP.x, -0.95, 0.95);
+      mark.z = clamp(hitP.z, -9, -1.5);
+    }
   }
 }
 const cv = $('#c');
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 // a thumb moves the same few centimetres whichever way the phone is held
 const unitPx = () => (touch ? Math.min(innerWidth, innerHeight) : innerHeight);
-const flickPt = (e) => {
-  if (!(run && run.down && ph === 'run' && !iBat())) return;
-  const l = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-  for (const q of l.length ? l : [e]) run.pts.push([q.timeStamp, q.clientX / unitPx(), q.clientY / unitPx()]);
-};
+// Bowling is two presses: the first starts the run, the second stops the bar. ts: when it was really pressed, so a slow
+// frame never costs the bowler anything
+function bowlPress(ts) {
+  if (!G1 || !iBowl() || paused || held()) return;
+  if (ph === 'aim') {
+    point();
+    startRun();
+    snd.click();
+    return;
+  }
+  if (ph !== 'run' || run.u !== null || run.load) return;
+  const t = run.t + (STEP ? 0 : clamp((ts - lt) / 1000, -0.03, 0.05) || 0);
+  if (t < 0.15) return; // a double click
+  run.u = meterAt(t);
+  run.say = { under: 'Too little!', over: 'Too much!', best: 'Perfect!', slow: kind > 3 ? 'Little turn' : 'Slower ball' }[bandOf(run.u)] || 'Good';
+  bandOf(run.u) === 'best' ? snd.neat() : snd.click();
+}
 cv.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') {
     if (drag && drag.id === e.pointerId) {
@@ -1521,7 +1596,6 @@ cv.addEventListener('pointermove', (e) => {
     return;
   }
   at(e);
-  flickPt(e);
 });
 const at = (e) => ((fresh = false), mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2));
 let drag = null;
@@ -1540,6 +1614,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (duelPress(t ? 0 : e.button === 2 ? 2 : 1)) return;
   // on a phone, the left thumb drags the bat or the landing spot from wherever it is
   if (t) {
+    if (ph === 'run' && iBowl()) return bowlPress(e.timeStamp);
     if (!drag) {
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, mx: mouse.x, my: mouse.y };
       cv.setPointerCapture(e.pointerId);
@@ -1552,12 +1627,7 @@ cv.addEventListener('pointerdown', (e) => {
     duelPick(kind > 3 ? 0 : 4);
     return;
   }
-  if (ph === 'aim' && e.button === 0) {
-    cv.setPointerCapture(e.pointerId);
-    point();
-    startRun();
-    run.pts.push([e.timeStamp, e.clientX / unitPx(), e.clientY / unitPx()]);
-  }
+  if (e.button === 0) bowlPress(e.timeStamp);
 });
 cv.addEventListener('wheel', (e) => duelPick((kind + (e.deltaY > 0 ? 1 : 6)) % 7), { passive: true });
 const dropDrag = (e) => {
@@ -1579,60 +1649,22 @@ $('#run').addEventListener('pointerdown', (e) => {
   snd.start();
   doRun();
 });
-$('#trial button').onclick = () => trialAns(true);
+$('#ty').onclick = () => trialAns(true);
+$('#tn').onclick = () => trialAns(false);
 {
   const b = $('#ball');
   b.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     snd.start();
-    if (ph !== 'aim' || !iBowl() || paused) return;
-    b.setPointerCapture(e.pointerId);
-    startRun();
-    run.pts.push([e.timeStamp, e.clientX / unitPx(), e.clientY / unitPx()]);
+    bowlPress(e.timeStamp);
   });
-  b.addEventListener('pointermove', (e) => flickPt(e));
-  b.addEventListener('pointerup', (e) => letGo(e));
-  b.addEventListener('pointercancel', (e) => letGo(e));
 }
 for (const q of ['#pad', '#hud']) $(q).addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
-const letGo = (e) => {
-  if (ph === 'run' && run && run.down && !iBat() && e.button !== 2) {
-    run.down = false;
-    run.up = run.t;
-    run.fl = flickOf(run.pts);
-  }
-};
-cv.addEventListener('pointerup', letGo);
-cv.addEventListener('pointercancel', letGo);
-// fastest stretch of the mouse in the last quarter second: screen heights per second, and how sideways it went
-function flickOf(p) {
-  let best = 0,
-    sx = 0;
-  const n = p.length,
-    end = n ? p[n - 1][0] : 0;
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) {
-      const dt = (p[j][0] - p[i][0]) / 1000;
-      if (dt < 0.03 || dt > 0.13 || end - p[j][0] > 260) continue;
-      const up = p[i][2] - p[j][2],
-        dx = p[j][1] - p[i][1],
-        s = Math.hypot(up, dx) / dt;
-      if (up > 0 && s > best) {
-        best = s;
-        sx = dx / Math.hypot(up, dx);
-      }
-    }
-  return { s: best, sx };
-}
 function bowlNow() {
-  const f = run.fl || flickOf(run.pts),
-    off = (run.up ?? run.t) - run.len,
-    on = Math.abs(off) <= GOOD;
-  const { d, bad } = makeBall(kind, mark, { off, s: f.s, sx: f.sx });
-  run.note = bad || (on ? 'Right on the line' : off < 0 ? 'Early' : 'Late');
-  if (on) snd.neat();
+  const { d, say } = bowlBall(kind, mark, run.u ?? NOSTOP);
+  run.note = say;
   release(d);
 }
 const keys = {};
@@ -1655,7 +1687,7 @@ addEventListener('keydown', (e) => {
   if ((k === 's' || k === 'arrowdown') && T2) T2.refuse();
   if ((k === 'a' || k === 'd') && ph === 'chase') tapRun();
   if (k >= '1' && k <= '7') duelPick(k - 1);
-  if (k === ' ' || k === 'a' || k === 'arrowleft') duelPress(k === ' ' ? 0 : 1);
+  if ((k === ' ' || k === 'a' || k === 'arrowleft') && !duelPress(k === ' ' ? 0 : 1) && k === ' ') bowlPress(e.timeStamp);
   if (k === 'd' || k === 'arrowright') duelPress(2);
   if (k === 'f') cycle();
   if (k === 'm') snd.set(snd.vol ? 0 : 0.8);
@@ -1883,7 +1915,7 @@ function frame(dt, now) {
       if (run.t - run.load.t >= LOAD) letFly(run.load.d);
     } else if (!iBowl()) {
       if (cpuBowls() && run.plan && run.t >= run.len) release(run.plan);
-    } else if ((!run.down && run.t >= run.len - 0.2) || run.t > run.len + RUNMAX) bowlNow();
+    } else if (run.t >= run.len) bowlNow();
   } else if (run && run.rel) run.t += dt * scale;
   if (G1) point();
   trackBat(dt);
@@ -2023,7 +2055,17 @@ function view(dt) {
     L.set(-0.05, 0.55, -3.2);
     wantFov = lerp(23, 28, q);
     k = z ? 9 : 5;
-    if (cam.was !== 2) k = 99;
+    // choosing the spot: from above, so the whole pitch is there to point at. The run-up starts with a cut
+    const high = iBowl() && (ph === 'wait' || ph === 'aim');
+    if (high) {
+      // the numbers keep a short ball clear of the buttons on each kind of screen
+      const side = touch && innerHeight < innerWidth;
+      P.set(0, 6.6, side ? -15.6 : -14.6);
+      L.set(0, 0, side ? -8 : touch ? -8.2 : -5.9);
+      wantFov = side ? 51 : 46;
+    }
+    if (cam.was !== 2 || high !== cam.high) k = 99;
+    cam.high = high;
   }
   // the look down into the lane is below the roof, so come back with a cut, not a glide through the building
   if (cut && cut.low && cut.t > 0) cam.low = 1;
@@ -2147,7 +2189,7 @@ function draw(dt, now) {
   blob.position.set(ballM.position.x, low + 0.012, ballM.position.z);
   // the shadow stays big enough to read far up the street: it shows where the ball will come down
   blob.scale.setScalar(Math.max(1 + up * 0.22, ballM.scale.x * (1 + up * 0.05)));
-  blob.material.opacity = Math.max(0.55 / (1 + up * 0.5), S && ball.phase === 'hit' ? 0.3 : 0);
+  blob.material.opacity = Math.max(0.72 / (1 + up * 0.5), S && ball.phase === 'hit' ? 0.3 : 0);
   // streak behind the ball, the same length on any screen: points are kept by time, not by frame, and reused
   const T = trail.p,
     q = ballM.position;
@@ -2189,22 +2231,11 @@ function draw(dt, now) {
         ? ph === 'live' && ball && ball.phase === 'bowl' && !ball.pitched && (DU.again || (solo && level === 0))
         : pre && !(ball && ball.pitched));
   if (spot.visible) {
-    const m = mineB ? { x: ball.d.tx, z: ball.d.tz } : ball ? { x: ball.d.tx, z: ball.d.tz } : landing(kind, mark);
+    const m = mineB ? { x: ball.d.tx, z: ball.d.tz } : ball ? { x: ball.d.tx, z: ball.d.tz } : spotFor(kind, mark);
     spot.position.x = m.x;
     spot.position.z = m.z;
-    mineB ? spot.scale.setScalar(0.8) : spot.scale.set(1.25, 2.7, 1);
+    mineB ? spot.scale.setScalar(0.8) : ph === 'run' || ph === 'live' ? spot.scale.set(1.25, 2.7, 1) : spot.scale.set(1.3, 1.7, 1);
   }
-  // the moment to let go: a ring closes on the landing spot and turns green, so the eyes can stay on the road
-  ring.visible = spot.visible && iBowl() && ph === 'run' && !run.load;
-  if (ring.visible) {
-    const left = run.len - (run.up ?? run.t),
-      ok = Math.abs(left) <= GOOD,
-      g = 1 + clamp(left, -0.12, 1.5) * 2.4;
-    ring.position.set(spot.position.x, 0.03, spot.position.z);
-    ring.scale.set(1.75 * g, 3.8 * g, 1);
-    ring.material.color.setHex(ok ? 0x35d07a : left < 0 ? 0xe2503f : 0xffffff);
-    spot.children[0].material.color.setHex(ok ? 0x35d07a : 0xffcf33);
-  } else spot.children[0].material.color.setHex(0xffcf33);
   document.body.classList.toggle('runup', ph === 'run');
   document.body.classList.toggle('shot', !!(on && iBat() && ball));
   coin.visible = ph === 'toss';
@@ -2215,11 +2246,12 @@ function draw(dt, now) {
     'running',
     !!(on && bats() && ((ph === 'live' && ball && ball.phase === 'hit') || (ph === 'chase' && !CH?.end))),
   );
-  if (on && iBowl()) $('#pin').style.left = clamp(run ? (run.up ?? run.t) / (run.len + RUNMAX) : 0, 0, 1) * 100 + '%';
+  barDraw();
   duelDraw();
   if (T2) T2.ui();
   hint();
   replay.rec(dt);
+  Person.fit(cam);
   if (!mute) ren.render(scene, cam);
 }
 
@@ -2247,27 +2279,23 @@ pickOne(
     save('gullyLv', v);
   },
 );
-for (const q of ['#ov', '#ov2'])
-  pickOne(
-    q,
-    () => overs,
-    (v) => {
-      overs = v;
-      save('gullyOvers', v);
-      for (const b of document.querySelectorAll('#ov button,#ov2 button')) b.setAttribute('aria-pressed', +b.dataset.v === v);
-    },
-  );
+pickOne(
+  '#ov',
+  () => overs,
+  (v) => {
+    overs = v;
+    save('gullyOvers', v);
+  },
+);
 pickOne('#kind', () => kind, duelPick);
-for (const q of ['#sr1', '#sr2'])
-  pickOne(
-    q,
-    () => best,
-    (v) => {
-      best = v;
-      save('gullyBest', v);
-      for (const b of document.querySelectorAll('#sr1 button,#sr2 button')) b.setAttribute('aria-pressed', +b.dataset.v === v);
-    },
-  );
+pickOne(
+  '#sr1',
+  () => best,
+  (v) => {
+    best = v;
+    save('gullyBest', v);
+  },
+);
 {
   const w = store('gullyPlace', 'street');
   placeWish = w === 'any' ? 'any' : placeOk(w);
@@ -2355,6 +2383,11 @@ $('#host').onclick = async (e) => {
         setTimeout(syncHold, 0);
       }
       Lobby.draw(T2);
+      if (!four)
+        $('#lset').textContent =
+          (overs === 1 ? '1 over' : overs + ' overs') +
+          (best > 1 ? ', best of 3' : '') +
+          (placeWish === 'any' ? ', any place' : ', ' + PLACES[placeWish].name);
       show('#lobby', true);
       $('#menu').style.display = 'none';
     }
@@ -2425,6 +2458,14 @@ $('#fld').onclick = (e) => {
   cycle();
   e.currentTarget.blur();
 };
+const ringBtn = () => ($('#ring').textContent = 'Timing ring: ' + (ringOn ? 'on' : 'off'));
+ringBtn();
+$('#ring').onclick = () => {
+  ringOn = !ringOn;
+  save('gullyRing', ringOn ? '1' : '0');
+  ringBtn();
+  snd.click();
+};
 $('#v1').oninput = (e) => snd.set(+e.target.value);
 $('#v2').oninput = (e) => snd.setAir(+e.target.value);
 let mute = 0;
@@ -2438,7 +2479,7 @@ const loop = (t) => {
   }
   gfx.calm = ph !== 'live' && ph !== 'run';
   gfx.frame(t - lt);
-  const dt = Math.min(0.05, (t - lt) / 1000 || 0);
+  const dt = clamp((t - lt) / 1000 || 0, 0, 0.05);
   lt = t;
   if (dt) frame(dt, t / 1000);
   requestAnimationFrame(loop);

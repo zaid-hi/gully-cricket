@@ -11,8 +11,77 @@ const BALLS = [
   { n: 'Off spin', spin: 1 },
   { n: "Wrong'un", spin: 1, trick: 1 },
 ];
-const GOOD = 0.15; // seconds either side of the line that count as right on it. The green zone is drawn from this too
+const GOOD = 0.15; // for the computer: seconds either side of the line that count as right on it
 const LOAD = 0.16; // the arm coming over: seconds between letting go of the button and the ball leaving the hand
+// ---------- a person bowling ----------
+// The seven buttons. k: which ball it is, c: which way a fast one swings (-1 in to the batter, 1 away)
+const PICKS = [
+  { k: 0, c: 0, n: 'Straight' },
+  { k: 0, c: -1, n: 'In swing' },
+  { k: 0, c: 1, n: 'Out swing' },
+  { k: 2, c: 0, n: 'Bouncer' },
+  { k: 4, c: 0, n: 'Leg spin' },
+  { k: 5, c: 0, n: 'Off spin' },
+  { k: 6, c: 0, n: "Wrong'un" },
+];
+// The bar: a marker runs up and down it, and where it is stopped is how hard the ball is bowled. The best band sits just
+// under the red, so going for it is a gamble. The colours in style.css (#bar) follow these numbers
+const SWEEP = 0.9, // seconds from one end to the other
+  BAND = { slow: 0.2, good: 0.45, best: 0.65, hot: 0.73, over: 0.81 },
+  NOSTOP = 0.32; // never stopped: a slow one, not a wide
+const meterAt = (t) => {
+  const p = (t / SWEEP) % 2;
+  return p > 1 ? 2 - p : p;
+};
+const bandOf = (u) => (u < BAND.slow ? 'under' : u < BAND.good ? 'slow' : u < BAND.best ? 'good' : u < BAND.hot ? 'best' : u < BAND.over ? 'hot' : 'over');
+const FULL = -2.4; // a fast ball aimed closer to the batter than this is a yorker
+// where the ball will land for button b and the spot being pointed at
+const spotFor = (b, m) => (PICKS[b].k === 2 ? { x: m.x, z: lerp(-9.6, -7.6, clamp((m.z + 9) / 7.5, 0, 1)) } : { x: m.x, z: b > 3 ? Math.min(m.z, -2.2) : m.z });
+function bowlBall(b, m, u) {
+  const P = PICKS[b],
+    at = bandOf(u),
+    p = spotFor(b, m),
+    d = { tx: p.x, tz: p.z, pace: 0, curl: 0, spin: 0, top: 0, kick: 0, k: P.k, seed: (Math.random() * 2 ** 31) | 0 };
+  if (at === 'under' || at === 'over') {
+    // too little or too much: it gets away down the side the bowler was aiming at
+    Object.assign(d, { k: 0, tx: (m.x < 0 ? -1 : 1) * 1.35, tz: -3, pace: 19 });
+    return { d, at, say: at === 'over' ? 'Too much! Wide' : 'Too little! Wide' };
+  }
+  const er = { slow: 0.05, good: 0.05, best: 0.03, hot: 0.09 }[at],
+    // 0 at the bottom of the yellow, 1 in the blue
+    w = at === 'hot' ? 0.85 : clamp((u - BAND.slow) / (BAND.best - BAND.slow), 0, 1);
+  d.tx += gauss() * er;
+  if (b > 3) {
+    d.spin = 0.9;
+    d.pace = 14.5 + 2 * w;
+    d.curl = P.k === 4 ? 0.3 + 0.6 * w : P.k === 5 ? -0.15 - 0.45 * w : -0.1 - 0.32 * w;
+    if (P.k === 6) d.top = 110 * w;
+    d.tz += gauss() * er * 3;
+  } else if (P.k === 2) {
+    d.kick = at === 'slow' ? 1.1 : 1.42;
+    d.pace = at === 'slow' ? 17 : at === 'best' ? 24.2 : 21 + 2 * w;
+    d.tz += gauss() * er * 3;
+  } else if (at === 'slow') {
+    d.k = 3;
+    d.pace = 15 + (2.5 * (u - BAND.slow)) / (BAND.good - BAND.slow);
+    d.top = 60;
+    d.curl = P.c * 0.3;
+    d.tz += gauss() * er * 3;
+  } else {
+    d.pace = at === 'best' ? 24.5 : at === 'hot' ? 24 : 20 + (3 * (u - BAND.good)) / (BAND.best - BAND.good);
+    d.curl = P.c * (at === 'best' ? 1 : 0.7);
+    if (d.tz > FULL) {
+      d.k = 1;
+      d.tz = Math.max(d.tz, -1.9);
+      d.curl *= 0.35;
+      d.tz += gauss() * er * 1.4;
+    } else d.tz += gauss() * er * 3;
+  }
+  const slow = b > 3 ? 'Little turn' : 'Slower ball';
+  return { d, at, say: at === 'best' ? 'Perfect!' : at === 'slow' ? slow : 'Good' };
+}
+// bowled the same again: same sort of ball, near enough the same spot. The batter is ready for it
+const sameBall = (a, b) => !!a && !!b && a.k === b.k && (a.k > 0 || (Math.abs(a.tx - b.tx) < 0.22 && Math.abs(a.tz - b.tz) < 1 && Math.abs(a.curl - b.curl) < 0.5));
 // where on the road a pick lands for the spot being pointed at. Each trick has its own stretch of road
 function landing(k, m) {
   const u = clamp((m.z + 9) / 7.5, 0, 1);
@@ -124,7 +193,8 @@ function duelBall(lv, hist = [], hurt = 0) {
   };
   return makeBall(k, m, { off: gauss() * [0.19, 0.125, 0.075][lv], s, sx }).d;
 }
-function duelSwing(d, lv, hist = []) {
+// rep: how many times running it has now seen this very ball
+function duelSwing(d, lv, hist = [], rep = 0) {
   const s = botSwing(d, lv);
   if (!s) return s;
   // hist ends with this ball. The same one twice running is easy to read, as it is for a person
@@ -139,6 +209,13 @@ function duelSwing(d, lv, hist = []) {
   s.x += clamp((b.x - a.x) * m, -0.6, 0.6);
   s.y = clamp(s.y + (b.y - a.y) * m, 0.1, 1.6);
   s.t += (b.t - a.t) * m;
+  if (rep) {
+    const r = Math.min(0.9, 0.35 + 0.25 * rep);
+    s.x = lerp(s.x, a.x, r);
+    s.y = lerp(s.y, a.y, r);
+    s.t = lerp(s.t, a.t - TC, r);
+    if (d.k === 2) s.loft = false; // no more hooks on to the roof
+  }
   return s;
 }
 const compHands = (ch, lv) => Math.random() < clamp(ch + [-0.35, -0.12, 0.04][lv], 0.05, 0.97);
@@ -169,5 +246,5 @@ function foreCatch(b) {
 // how far off the perfect moment still holds it, in seconds: easy ones are kinder
 const catchWin = (ch) => 0.045 + 0.065 * ch;
 if (typeof module !== 'undefined')
-  module.exports = { BALLS, LOAD, landing, makeBall, cleanBall, looksLike, helpTo, decoyOf, duelBall, duelSwing, compHands, compEnd, foreCatch, catchWin };
+  module.exports = { PICKS, BAND, SWEEP, NOSTOP, meterAt, bandOf, spotFor, bowlBall, sameBall, BALLS, LOAD, landing, makeBall, cleanBall, looksLike, helpTo, decoyOf, duelBall, duelSwing, compHands, compEnd, foreCatch, catchWin };
 

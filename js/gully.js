@@ -44,7 +44,7 @@ const GULLY = (() => {
   };
   const mul = (c, k) => '#' + COL(c).multiplyScalar(k).getHexString();
   const lathe = (pts, n = 8) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n);
-  const BALUSTER = lathe([[0.03, 0], [0.045, 0.03], [0.03, 0.08], [0.062, 0.2], [0.05, 0.3], [0.025, 0.42], [0.045, 0.47], [0.045, 0.52]], 8); // prettier-ignore
+  const BALUSTER = lathe([[0.03, 0], [0.045, 0.03], [0.03, 0.08], [0.062, 0.2], [0.05, 0.3], [0.025, 0.42], [0.045, 0.47], [0.045, 0.52]].filter((_, i) => !LITE || i % 2 === 1 || !i), LITE ? 6 : 8); // prettier-ignore
 
   // a perforated concrete block, the vent every stairwell has
   const jali = (H, X, s, y, z, w, h, col) => {

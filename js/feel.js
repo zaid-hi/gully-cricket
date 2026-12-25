@@ -339,7 +339,7 @@ const FEEL = (() => {
       cr = crossOf(sw ? sw.y : shown.y),
       cb = clamp((shown.y - 0.85) / 0.2, 0, 1),
       low = clamp((0.55 - shown.y) / 0.5, 0, 1),
-      hold = Math.max(0.8, (sw && sw.hold) || 0),
+      hold = Math.max(0.75, (sw && sw.hold) || 0),
       back = sw ? step(st, hold, hold + 0.45) : 1,
       on = sw && st >= 0;
     batH.copy(k.h);
@@ -407,9 +407,32 @@ const FEEL = (() => {
         else L.set(q.x + 1.4, 0.5, q.z - 0.2 + 1.5 * sh);
       } else L.set(b.x, Math.max(0.1, b.y), Math.max(b.z, 0.4));
     }
+    let free = false;
+    if (beat && sw && st > 0.3 && !(done && ball.res.out && mood > 0.4)) {
+      // nothing there: the swing is let go, the bat drops low in both hands, and the shoulders open to look back at the ball
+      free = true;
+      tag = 'past';
+      const u = st - 0.3,
+        sh = Math.sin(Math.max(0, u - 0.75) * 11) * Math.exp(-Math.max(0, u - 0.75) * 2) * step(u, 0.7, 0.8);
+      stand(s, clock, 0.17);
+      q.yaw = PI / 2 - 0.35;
+      q.twist = -0.4 * (1 - step(u, 0.6, 0.95)) + 0.25 * sh;
+      q.x = planted.x + 0.02;
+      q.z = BATZ - 0.1;
+      q.feet[0].set(q.x - 0.03, 0, BATZ - 0.32);
+      q.feet[1].set(q.x + 0.05, 0, BATZ + 0.12);
+      q.u0 = q.u1 = 0.3;
+      q.crouch = 0.05;
+      q.lean = 0.1 + 0.1 * step(u, 0.6, 0.95);
+      at(q.hands[1], q, 0.3, -0.05, 0.86);
+      batH.copy(q.hands[1]);
+      at(batD, q, 0.35, -0.5, 0).sub(_v.set(q.x, 0, q.z)).setY(-0.9).normalize();
+      at(batN, q, 1, 0, 0).sub(_v.set(q.x, 0, q.z));
+      if (u < 0.65) L.set(b.x, Math.max(0.1, b.y), Math.max(b.z, 0.4));
+      else L.set(q.x + 1.4, 0.4, q.z + 0.4);
+    }
     // after the shot: stay in the pose while it flies, then lean on the bat, or lift it for a boundary
     const calmDown = done && mood > 0.05 && (!on || st > hold);
-    let free = false;
     if (done && hit) {
       const big = ball.res.runs >= 4 && !ball.res.out,
         r = step(mood, big ? 0.35 : 0.15, big ? 0.85 : 0.7);
@@ -1114,7 +1137,7 @@ const FEEL = (() => {
       six = clears(h);
       if (s && !h.block) {
         // a clean lofted hit is admired, an edge turns the bat in the hands
-        s.hold = s.loft && !h.edge && h.q > 0.55 ? 2.2 : 0.8;
+        s.hold = s.loft && !h.edge && h.q > 0.55 ? 1.45 : 0.75;
         s.twist = h.edge ? (h.u > 0 ? -0.9 : 0.9) : 0;
       }
       // better hits stop time a little longer and push the camera a little harder

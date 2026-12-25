@@ -159,14 +159,13 @@ const PLACEPICS = {
     '<path fill="#8797a0" d="M0 0h64v36H0z"/><path fill="#3f8a84" d="M0 2l20 11v10L0 36z"/><path fill="#b0777b" d="M64 2L44 13v10l20 13z"/><path fill="#6f6c68" d="M0 36l20-13h24l20 13z"/><ellipse cx="33" cy="31" rx="13" ry="3.4" fill="#cfe0e8"/><path stroke="#eef6fa" stroke-width="1.3" d="M10 3l-3 8M22 6l-3 8M34 2l-3 8M46 7l-3 8M57 3l-3 8M28 16l-3 8M50 18l-3 8M14 18l-3 8"/>',
   night:
     '<path fill="#141a3a" d="M0 0h64v36H0z"/><path fill="#2a3a66" d="M0 0l22 12v12L0 36z"/><path fill="#3a2f5c" d="M64 0L42 12v12l22 12z"/><path fill="#5a5670" d="M0 36l22-12h20l22 12z"/><path fill="#7fd0ff" d="M6 12l8 3v7l-8 2z"/><path fill="#ffd27a" d="M58 12l-8 3v7l8 2z"/><path fill="none" stroke="#14122a" d="M0 4q32 14 64 0"/><g fill="#ffe9a8"><circle cx="13" cy="8.5" r="1.7"/><circle cx="25" cy="10.5" r="1.7"/><circle cx="39" cy="10.5" r="1.7"/><circle cx="51" cy="8.5" r="1.7"/></g><circle cx="32" cy="27" r="3" fill="#d9ee4a"/>',
-  any: '<path fill="#ffcf33" d="M0 0h32v18H0z"/><path fill="#24a39a" d="M32 0h32v18H32z"/><path fill="#c2377c" d="M0 18h32v18H0z"/><path fill="#2b3a78" d="M32 18h32v18H32z"/><text x="32" y="27" text-anchor="middle" font-size="26" font-weight="800" fill="#fffaeb" stroke="#241a45" stroke-width="4" paint-order="stroke">?</text>',
+  any: '<path fill="#ffcf33" d="M0 0h32v18H0z"/><path fill="#24a39a" d="M32 0h32v18H32z"/><path fill="#c2377c" d="M0 18h32v18H0z"/><path fill="#2b3a78" d="M32 18h32v18H32z"/>',
 };
 // a real picture of each place goes over its drawing, so the drawing only shows until it has loaded
 {
   const pic = (k, x, y, w, h) => `<image href="img/${k}.jpg" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`,
     ks = ['street', 'terrace', 'monsoon', 'night'];
-  const q = PLACEPICS.any.indexOf('<text');
-  PLACEPICS.any = PLACEPICS.any.slice(0, q) + ks.map((k, i) => pic(k, (i % 2) * 32, (i >> 1) * 18, 32, 18)).join('') + PLACEPICS.any.slice(q);
+  PLACEPICS.any += ks.map((k, i) => pic(k, (i % 2) * 32, (i >> 1) * 18, 32, 18)).join('');
   for (const k of ks) PLACEPICS[k] += pic(k, 0, 0, 64, 36);
 }
 let placeWish = 'street'; // what the player picked: a place, or 'any'
