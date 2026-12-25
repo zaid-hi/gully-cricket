@@ -247,7 +247,7 @@ const replay = (() => {
       } else {
         let e = td < 0 ? to : td;
         if (r.runs !== 4 && r.runs < 6 && !r.out) e = Math.min(e, tc + 1.7);
-        if (r.how === 'over the wall') add(e - (long ? 1.7 : 1), e + 0.35, 0.9, 'six');
+        if (r.runs >= 6 && (r.how === 'over the wall' || r.how === 'boundary')) add(e - (long ? 1.7 : 1), e + 0.35, 0.9, 'six');
         else add(e - (long ? 1.7 : 1.05), e + (long ? 0.25 : 0.05), 0.88, 'follow');
       }
     } else add(to - 2, to, 0.8, 'side');

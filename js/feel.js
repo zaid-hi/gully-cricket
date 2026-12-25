@@ -1241,7 +1241,8 @@ const FEEL = (() => {
     const more = cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0, // main.js widens an upright phone by this much
       far = P.distanceTo(L),
       top = 0.8,
-      low = cam.aspect < 1 && touch ? 0.5 : 0.8; // clear of the RUN button
+      low = cam.aspect < 1 && touch ? 0.5 : 0.8, // clear of the RUN button
+      under = low > 0.5 ? 0.36 : 0;
     for (let i = 0; i < 4; i++) {
       eyeM.lookAt(P, L, UP).setPosition(P);
       eyeI.copy(eyeM).invert();
@@ -1256,7 +1257,8 @@ const FEEL = (() => {
         const w = Math.max(0.3, -_v.z);
         x0 = Math.min(x0, _v.x / w);
         x1 = Math.max(x1, _v.x / w);
-        y0 = Math.min(y0, _v.y / w);
+        // the runner stays above the yellow RUN prompt, not behind it
+        y0 = Math.min(y0, _v.y / w - (j ? under * Math.tan(((f + more) * PI) / 360) : 0));
         y1 = Math.max(y1, _v.y / w);
       }
       const need = Math.max((y1 - y0) / (top + low), (x1 - x0) / 2 / 0.84 / cam.aspect);
