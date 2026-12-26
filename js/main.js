@@ -811,15 +811,22 @@ function swing(loft) {
   if (ph !== 'live' || !iBat() || !ball || ball.swing) return; // a click always swings the bat, even when the ball has gone: then it is plainly too late
   const f = helpTo(ball.see, DU.decoy, aim, ball.pitched ? ball.t - DU.pt : -1),
     n = Math.hypot(aim.x - f.x, aim.y - f.y),
-    near = clamp((n - 0.35) / 0.6, 0, 1),
+    off = clamp((Math.abs(aim.x - f.x) - 0.35) / 0.6, 0, 1),
     // how far the bat reaches across to the ball by itself: a lot when it is close, less when it is well off
-    k = touch ? (n < 0.9 ? 0.75 : 0.35) : easy() ? lerp(0.85, 0.4, near) : lerp(0.75, 0.3, near),
+    k = touch ? (n < 0.9 ? 0.75 : 0.35) : easy() ? lerp(0.92, 0.78, off) : lerp(0.75, 0.3, off),
+    // up and down it finds most of the way with a mouse. A ball far up the street looks high on the screen, so whoever
+    // follows it with the mouse has the bat much too high, through no fault of their own
+    ky = touch ? k : easy() ? 0.92 : 0.8,
+    best = ball.see.t - TC, // the perfect moment for the swing to start
+    late = ball.t - HEAD - best, // seconds after it, less than 0 for early
     s = {
       x0: shown.x,
       y0: shown.y,
       x: lerp(aim.x, f.x, touch ? Math.max(k, n < 0.6 ? 0.9 : 0) : k),
-      y: lerp(aim.y, f.y, k),
-      t: ball.t - HEAD,
+      y: lerp(aim.y, f.y, ky),
+      // a click a little early or late is moved towards the perfect moment: most of the way on Easy, part of the way
+      // on Medium and against friends, not at all on Hard. Wild ones still miss
+      t: late > -GREEN() - 0.06 && late < 0.09 ? best + late * (easy() ? 0.4 : gentle() ? 0.5 : 1) : ball.t - HEAD,
       h: HEAD,
       loft: !!loft,
     };
@@ -1493,10 +1500,13 @@ function whyMissed() {
 // a ring that closes on the bat as the ball arrives, the same idea as the catch ring. It shows when to click, never where the ball is
 let ringOn = store('gullyRing', '1') === '1',
   ringWas = '';
+// green is only shown while a click will really hit. Except on Hard it starts early enough to see it and then click
+const gentle = () => !solo || lv() < 2,
+  GREEN = () => (easy() ? 0.26 : gentle() ? 0.22 : 0.11);
 function timing() {
   const on = ringOn && G1 && ph === 'live' && iBat() && ball && ball.phase === 'bowl' && !ball.swing && ball.see,
     left = on ? (ball.see.t - TC + HEAD - ball.t) / duelScale() : 9,
-    k = !on || left > 0.5 || left < -0.14 ? '' : left < 0.13 ? 'hot' : 'on',
+    k = !on || left > (easy() ? 0.62 : 0.5) || left < -0.08 ? '' : left < GREEN() && left > -0.05 ? 'hot' : 'on',
     e = $('#beat');
   if (k !== ringWas) {
     ringWas = k;

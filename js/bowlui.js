@@ -322,6 +322,7 @@ function duelDraw() {
   if (t !== grabWas) {
     grabWas = t;
     $('#grab').hidden = !t;
+    if (t) $('#tag').className = ''; // the speed of the ball sat right behind 'Catch!'
     $('#grab').lastElementChild.textContent = t;
   }
   // which stumps to throw at

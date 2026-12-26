@@ -1241,8 +1241,14 @@ const FEEL = (() => {
     const more = cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0, // main.js widens an upright phone by this much
       far = P.distanceTo(L),
       top = 0.8,
-      low = cam.aspect < 1 && touch ? 0.5 : 0.8, // clear of the RUN button
-      under = low > 0.5 ? 0.36 : 0;
+      low = !iBat()
+        ? touch && cam.aspect > 1
+          ? 0.8 // a phone on its side has them in the corners
+          : clamp(1 - (touch ? 310 : 330) / innerHeight, 0.3, 0.8) // the ball stays above the two throw buttons
+        : cam.aspect < 1 && touch
+          ? 0.5 // clear of the RUN button
+          : 0.8,
+      under = iBat() && low > 0.5 ? 0.36 : 0;
     for (let i = 0; i < 4; i++) {
       eyeM.lookAt(P, L, UP).setPosition(P);
       eyeI.copy(eyeM).invert();
@@ -1344,12 +1350,13 @@ const FEEL = (() => {
       const bk = step(b.z, -6, -1);
       rim = lerp(0.74, 0.92, bk);
       if (bk > 0) {
-        // above the wall behind the stumps and level with the ball, so the street stays upright
+        // above the road, just inside the wall behind the stumps, or that wall would hide a ball lying next to it
         P.x = lerp(P.x, clamp(b.x * 0.35, -1.5, 1.5), bk);
-        P.y = lerp(P.y, 10.4, bk);
-        P.z = lerp(P.z, 7, bk);
+        P.y = lerp(P.y, 12.5, bk);
+        P.z = lerp(P.z, BACKZ - 0.2, bk);
         L.lerp(_v.set(P.x * 0.8, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
         f = lerp(f, 60, bk);
+        if (!iBat()) k = lerp(k, 8, bk); // the throw buttons are up already: be quick
       }
     }
     if (go < 1 && !hot) {
@@ -1358,7 +1365,7 @@ const FEEL = (() => {
       if (vt >= 0.2) k = Math.max(k, 5);
     }
     // a run is on: whoever is running stays in the picture too
-    if ((ball.leg || ball.runs) && !ball.res) {
+    if ((ball.leg || ball.runs || (!iBat() && b.z > -2.5)) && !ball.res) {
       f = both(P, L, f, b);
       rim = Math.max(rim, 0.88);
     }
