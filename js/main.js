@@ -812,11 +812,12 @@ function swing(loft) {
   const f = helpTo(ball.see, DU.decoy, aim, ball.pitched ? ball.t - DU.pt : -1),
     n = Math.hypot(aim.x - f.x, aim.y - f.y),
     off = clamp((Math.abs(aim.x - f.x) - 0.35) / 0.6, 0, 1),
-    // how far the bat reaches across to the ball by itself: a lot when it is close, less when it is well off
-    k = touch ? (n < 0.9 ? 0.75 : 0.35) : easy() ? lerp(0.92, 0.78, off) : lerp(0.75, 0.3, off),
+    // how far the bat reaches across to the ball by itself: a lot when it is close, less when it is well off.
+    // On Easy nearly all the way from anywhere, for those who never move the mouse or finger
+    k = easy() ? lerp(0.92, 0.89, off) : touch ? (n < 0.9 ? 0.75 : 0.35) : lerp(0.75, 0.3, off),
     // up and down it finds most of the way with a mouse. A ball far up the street looks high on the screen, so whoever
     // follows it with the mouse has the bat much too high, through no fault of their own
-    ky = touch ? k : easy() ? 0.92 : 0.8,
+    ky = easy() ? 0.92 : touch ? k : 0.8,
     best = ball.see.t - TC, // the perfect moment for the swing to start
     late = ball.t - HEAD - best, // seconds after it, less than 0 for early
     s = {
