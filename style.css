@@ -2084,8 +2084,9 @@ body.bowl:not(.touch) #tag {
   font-weight: 800;
   animation: gopop 0.7s ease-in-out infinite alternate;
 }
+/* along the bottom edge: the camera keeps the ball and the runner above it (both() in feel.js) */
 body:not(.touch) #hint.go {
-  bottom: 13vh;
+  bottom: 34px; /* the running bar sits under it */
   font-size: 2.1rem;
 }
 @keyframes gopop {
@@ -2330,7 +2331,7 @@ body:not(.touch) #hint.go {
 #prog {
   position: absolute;
   left: 50%;
-  bottom: calc(13vh + 74px);
+  bottom: 10px;
   width: 226px;
   height: 14px;
   margin-left: -113px;
@@ -2478,6 +2479,27 @@ body:not(.touch) #hint.go {
 }
 .touch #ends::before {
   font-size: 1.5rem;
+}
+/* a short laptop window: small prompt, throw buttons in the corners, the road between them stays free */
+@media (max-height: 480px) and (min-width: 561px) {
+  body:not(.touch) #hint.go {
+    font-size: 1.4rem;
+    bottom: 28px;
+  }
+  body:not(.touch) #prog {
+    bottom: 7px;
+  }
+  body:not(.touch) #ends {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    transform: none;
+    justify-content: space-between;
+  }
+  body:not(.touch) #ends::before {
+    bottom: 0;
+    font-size: 1.5rem;
+  }
 }
 /* ===== end of BOWLING AND FIELDING UX ===== */
 @media (max-width: 370px) {

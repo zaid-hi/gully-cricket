@@ -1238,17 +1238,21 @@ const FEEL = (() => {
     eyeI = new THREE.Matrix4(),
     UP = V(0, 1, 0);
   function both(P, L, f, b) {
-    const more = cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0, // main.js widens an upright phone by this much
+    const short = innerHeight <= 480 && innerWidth > 560, // style.css puts the throw buttons in the corners here
+      more = cam.aspect < 1.3 ? (1.3 - cam.aspect) * 26 : 0, // main.js widens an upright phone by this much
       far = P.distanceTo(L),
       top = 0.8,
       low = !iBat()
-        ? touch && cam.aspect > 1
-          ? 0.8 // a phone on its side has them in the corners
+        ? short || (touch && cam.aspect > 1)
+          ? 0.8 // a phone on its side, or a short window, has them in the corners
           : clamp(1 - (touch ? 310 : 330) / innerHeight, 0.3, 0.8) // the ball stays above the two throw buttons
         : cam.aspect < 1 && touch
           ? 0.5 // clear of the RUN button
-          : 0.8,
-      under = iBat() && low > 0.5 ? 0.36 : 0;
+          : touch
+            ? 0.8
+            : clamp(1 - (short ? 184 : 250) / innerHeight, 0.3, 0.8), // the ball stays above the yellow RUN prompt
+      under = iBat() && touch && low > 0.5 ? 0.36 : 0;
+    floor = low;
     for (let i = 0; i < 4; i++) {
       eyeM.lookAt(P, L, UP).setPosition(P);
       eyeI.copy(eyeM).invert();
@@ -1284,7 +1288,8 @@ const FEEL = (() => {
     star = 0;
   // the bowler keeps their own view long enough to see the shot, then it cuts, as a broadcast does
   const cutNow = () => iBat() || ball.after > 0.24 || !!ball.res;
-  let rim = 0.74; // how near the edge of the picture the ball may get
+  let rim = 0.74, // how near the edge of the picture the ball may get
+    floor = 1; // the same for the bottom edge while a prompt or buttons lie there
   function view(P, L, dt) {
     const b = ball.b.p,
       v = ball.b.v;
@@ -1297,6 +1302,8 @@ const FEEL = (() => {
       cy = 2.1;
     }
     vt += dt;
+    floor = 1;
+    cam.quick = false;
     const up = clamp((-b.z - 6) / 34, 0, 1),
       // stay with the batter until the follow-through is done, and only then go after the ball
       go = calm ? 1 : ease((vt - 0.38) / 0.62),
@@ -1350,13 +1357,14 @@ const FEEL = (() => {
       const bk = step(b.z, -6, -1);
       rim = lerp(0.74, 0.92, bk);
       if (bk > 0) {
+        cam.quick = true; // widen in time to hold both the ball and the runner
         // above the road, just inside the wall behind the stumps, or that wall would hide a ball lying next to it
         P.x = lerp(P.x, clamp(b.x * 0.35, -1.5, 1.5), bk);
         P.y = lerp(P.y, cam.aspect < 1 ? 11.5 : 10, bk); // lower loses the runner or hides the ball, higher shows bare roofs and tiny people
         P.z = lerp(P.z, BACKZ - 0.2, bk);
         L.lerp(_v.set(P.x * 0.8, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
         f = lerp(f, 60, bk);
-        if (!iBat()) k = lerp(k, 8, bk); // the throw buttons are up already: be quick
+        k = lerp(k, iBat() ? 6 : 8, bk); // the prompt or the throw buttons are up already: be quick
       }
     }
     if (go < 1 && !hot) {
@@ -1389,7 +1397,7 @@ const FEEL = (() => {
     _c.set(b.x, b.y, b.z).applyMatrix4(_m.copy(cam.matrixWorld).invert());
     if (_c.z > -0.05) return 9;
     const t = Math.tan((cam.fov * PI) / 360);
-    return Math.max(Math.abs(_c.x / (t * cam.aspect)), Math.abs(_c.y / t)) / -_c.z;
+    return Math.max(Math.abs(_c.x / (t * cam.aspect)), Math.abs(_c.y / t) * (_c.y < 0 ? Math.max(1, rim / floor) : 1)) / -_c.z;
   }
   // the ball where it is drawn: in the hand, or easing out of it
   const seen = V();

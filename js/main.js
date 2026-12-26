@@ -2130,7 +2130,7 @@ function view(dt) {
   } else {
     camP.lerp(P, d);
     camL.lerp(L, damp(k * 1.5, dt));
-    fov += (wantFov - fov) * damp(5, dt);
+    fov += (wantFov - fov) * damp(cam.quick ? 9 : 5, dt);
   }
   shake *= Math.exp(-9 * dt);
   wide *= Math.exp(-7 * dt);
