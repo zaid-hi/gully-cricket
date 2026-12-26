@@ -141,7 +141,13 @@ const wireM = () => {
     s.vertexShader = s.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\ntransformed+=normalize(normal)*.00055*distance(cameraPosition,(modelMatrix*vec4(position,1.)).xyz);',
-    );
+    )
+      .replace('#include <common>', '#include <common>\nvarying float vHigh;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvHigh=(modelMatrix*vec4(transformed,1.)).y;');
+    // the power lines high over the road are left out when the camera is above them: they would cross the players
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vHigh;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vHigh>7.&&cameraPosition.y>vHigh)discard;');
   };
   m.customProgramCacheKey = () => 'wire';
   return m;

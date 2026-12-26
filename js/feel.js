@@ -1352,7 +1352,7 @@ const FEEL = (() => {
       if (bk > 0) {
         // above the road, just inside the wall behind the stumps, or that wall would hide a ball lying next to it
         P.x = lerp(P.x, clamp(b.x * 0.35, -1.5, 1.5), bk);
-        P.y = lerp(P.y, 12.5, bk);
+        P.y = lerp(P.y, cam.aspect < 1 ? 11.5 : 10, bk); // lower loses the runner or hides the ball, higher shows bare roofs and tiny people
         P.z = lerp(P.z, BACKZ - 0.2, bk);
         L.lerp(_v.set(P.x * 0.8, 0, clamp(b.z * 0.6 - 5, -6, -3.6)), bk);
         f = lerp(f, 60, bk);
