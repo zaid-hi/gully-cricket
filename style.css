@@ -2478,7 +2478,7 @@ body:not(.touch) #hint.go {
   opacity: 0.8;
 }
 .touch #ends::before {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
 }
 /* a short laptop window: small prompt, throw buttons in the corners, the road between them stays free */
 @media (max-height: 480px) and (min-width: 561px) {
@@ -2497,9 +2497,66 @@ body:not(.touch) #hint.go {
     justify-content: space-between;
   }
   body:not(.touch) #ends::before {
-    bottom: 0;
     font-size: 1.5rem;
   }
+}
+/* beside the buttons, not above them: above is where the ball lies */
+body:not(.touch) #ends::before {
+  left: auto;
+  right: calc(100% + 16px);
+  bottom: 34px;
+}
+@media (max-height: 480px) and (min-width: 561px) {
+  body:not(.touch) #ends::before {
+    left: 224px;
+    right: auto;
+  }
+}
+/* how many runs: under the score, off the road, so the runner stays in view */
+#big.tally,
+#sub.tally {
+  left: 22px;
+  right: auto;
+  text-align: left;
+  transform-origin: 0 50%;
+}
+#big.tally {
+  top: 236px;
+  font-size: 4.2rem;
+}
+#sub.tally {
+  top: calc(236px + 4.2rem);
+  padding: 0;
+}
+/* a short window: next to the score, or the choice of balls covers it */
+@media (max-height: 480px) and (min-width: 561px) {
+  body:not(.touch) #big.tally,
+  body:not(.touch) #sub.tally {
+    left: 236px;
+    top: 62px;
+    font-size: 3.4rem;
+  }
+  body:not(.touch) #sub.tally {
+    top: calc(62px + 3.4rem);
+    font-size: 1.15rem;
+  }
+}
+.touch #big.tally,
+.touch #sub.tally {
+  left: calc(12px + env(safe-area-inset-left));
+}
+.touch #big.tally {
+  top: calc(180px + env(safe-area-inset-top));
+  font-size: 2.3rem;
+}
+.touch #sub.tally {
+  top: calc(180px + 2.3rem + env(safe-area-inset-top));
+}
+.two.ser.touch #big.tally {
+  top: calc(198px + env(safe-area-inset-top));
+}
+.two.ser.touch #sub.tally {
+  top: calc(198px + 2.3rem + env(safe-area-inset-top));
 }
 /* ===== end of BOWLING AND FIELDING UX ===== */
 @media (max-width: 370px) {

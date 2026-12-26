@@ -912,9 +912,9 @@ function finish(res) {
     banner(six ? 'SIX!' : 'FOUR!', res.dbl ? `Hit the target! ${res.runs} runs` : '', 0);
     snd.drums(six);
     life.on(six ? 'six' : 'four');
-  } else if (res.dbl) banner(res.runs + ' runs', 'Hit the target', 0);
+  } else if (res.dbl) banner(res.runs + ' runs', 'Hit the target', 0, 1);
   else if (res.wide) banner('Wide', res.how === 'too high' ? 'Over head height' : '', 0);
-  else if (res.runs) banner(res.runs === 1 ? '1 run' : res.runs + ' runs', '', 0);
+  else if (res.runs) banner(res.runs === 1 ? '1 run' : res.runs + ' runs', '', 0, 1);
   if (T2) T2.scored(res);
   hud();
 }
@@ -1399,7 +1399,8 @@ function setField(f) {
 }
 
 // ---------- words on screen ----------
-function banner(t, s, out) {
+// side: a run count goes under the score, off the road, where it cannot lie over the runner
+function banner(t, s, out, side) {
   const b = $('#big'),
     q = $('#sub');
   $('#tag').className = ''; // the result takes over from how it was hit
@@ -1407,8 +1408,10 @@ function banner(t, s, out) {
   void b.offsetWidth;
   b.textContent = t;
   q.textContent = s || '';
-  b.className = 'on' + (out ? ' out stay' : '');
-  q.className = 'on';
+  b.className = q.className = side ? 'tally' : '';
+  life?.keepOff([b, q], out ? 2.6 : 2); // speech bubbles stay clear of these words
+  b.className += ' on' + (out ? ' out stay' : '');
+  q.className += ' on';
 }
 let tagT;
 function tag(t) {

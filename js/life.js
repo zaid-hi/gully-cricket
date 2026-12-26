@@ -876,6 +876,18 @@ const Life = (() => {
       b.w = b.e.offsetWidth;
       b.h = b.e.offsetHeight;
     }
+    // words in the middle of the screen: no bubble may lie on them for this long
+    keepOff(els, sec) {
+      const r = document.createRange();
+      this.off = [];
+      for (const e of els) {
+        if (!e.textContent) continue;
+        r.selectNodeContents(e);
+        const q = r.getBoundingClientRect();
+        this.off.push({ x: q.left - 8, y: q.top, w: q.width + 16, h: q.height });
+      }
+      this.offT = performance.now() + sec * 1000;
+    }
     hush(who) {
       for (const b of this.pool)
         if (!who || b.who === who) {
@@ -906,9 +918,13 @@ const Life = (() => {
       if (this.pool.some((b) => b.t > 0)) {
         const q = (this.card ||= document.querySelector('#score')).getBoundingClientRect();
         if (q.width) done.push({ x: q.left, y: q.top, w: q.width, h: q.height });
+        // nor the balls so far
+        const l = (this.log ||= document.querySelector('#log')).getBoundingClientRect();
+        if (l.width) done.push({ x: l.left, y: l.top, w: l.width, h: l.height });
         // nor how many are needed
         const n = (this.need ||= document.querySelector('#need')).getBoundingClientRect();
         if (n.width) done.push({ x: n.left, y: n.top, w: n.width, h: n.height });
+        if (this.off && performance.now() < this.offT) done.push(...this.off);
       }
       c.updateMatrixWorld();
       for (const b of this.pool) {
@@ -923,9 +939,19 @@ const Life = (() => {
           sy = ((1 - _p.y) / 2) * H,
           x = clamp(sx - b.w / 2, I.l + 8, Math.max(I.l + 8, W - I.r - b.w - 8));
         let y = clamp(sy - b.h - 12, I.t + 8, Math.max(I.t + 8, H - I.b - b.h - 14));
-        for (const d of done)
-          if (x < d.x + d.w && x + b.w > d.x && y < d.y + d.h + 8 && y + b.h + 8 > d.y)
-            y = d.y - b.h - 8 > I.t + 8 ? d.y - b.h - 8 : d.y + d.h + 12;
+        // the nearest height where it covers none of them
+        const near = done.filter((d) => x < d.x + d.w && x + b.w > d.x),
+          free = (v) => v >= I.t + 8 && v <= H - I.b - b.h - 14 && near.every((d) => v >= d.y + d.h + 8 || v + b.h + 8 <= d.y);
+        if (!free(y)) {
+          let best = null;
+          for (const d of near)
+            for (const v of [d.y - b.h - 8, d.y + d.h + 12]) if (free(v) && (best === null || Math.abs(v - y) < Math.abs(best - y))) best = v;
+          if (best === null) {
+            b.e.style.opacity = 0; // no room for it
+            continue;
+          }
+          y = best;
+        }
         b.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
         b.e.style.setProperty('--t', clamp(sx - x, 20, b.w - 20).toFixed(0) + 'px');
         b.e.style.opacity = Math.min(1, b.t * 5);
