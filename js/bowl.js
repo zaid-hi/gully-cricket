@@ -223,7 +223,8 @@ function duelSwing(d, lv, hist = [], rep = 0) {
   s.y = clamp(s.y + (b.y - a.y) * m, 0.1, 1.6);
   s.t += (b.t - a.t) * m;
   if (rep) {
-    const r = Math.min(0.9, 0.35 + 0.25 * rep);
+    // on Easy it only gets a little surer: a beginner who repeats a ball pays for it, but can still win
+    const r = lv ? Math.min(0.9, 0.35 + 0.25 * rep) : Math.min(0.3, 0.08 + 0.08 * rep);
     s.x = lerp(s.x, a.x, r);
     s.y = lerp(s.y, a.y, r);
     s.t = lerp(s.t, a.t - TC, r);
