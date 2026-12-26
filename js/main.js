@@ -1850,9 +1850,16 @@ function buzz(p) {
 }
 let hitAt = 0,
   stT = 0;
+const EASE = 0.55; // how slow
 function live(dt) {
   relT += dt;
   if (cpuBats() && botPlan && ball.t >= botPlan.t && !ball.swing) ball.setSwing({ x0: shown.x, y0: shown.y, ...botPlan });
+  // batting on Easy against the computer: time eases down as the ball arrives, so a click a moment late still meets it.
+  // Full speed again as soon as the bat swings
+  if (solo && easy() && iBat() && ball.phase === 'bowl' && ball.see) {
+    const to = ball.swing ? 1 : lerp(EASE, 1, clamp((ball.see.t - TC + HEAD - ball.t - 0.16) / 0.24, 0, 1));
+    rate += (to - rate) * damp(30, dt);
+  }
   acc += dt * scale * (ball.phase === 'bowl' ? rate : 1);
   let n = 0;
   while (acc >= DT && n++ < 60) {
