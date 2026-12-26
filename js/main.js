@@ -805,7 +805,7 @@ const touchSteer = (o, loft) => clamp((o - Math.sign(o) * Math.min(0.06, Math.ab
 function swing(loft) {
   if (held()) return;
   if (ph === 'chase' || (ball && ball.phase === 'hit')) {
-    if (ph === 'chase' || ball.after > 0.3) doRun(); // a nervous second click is not a call for a run
+    if (ph === 'chase' || ball.after > RUNAT) doRun(); // a nervous second click is not a call for a run
     return;
   }
   if (ph !== 'live' || !iBat() || !ball || ball.swing) return; // a click always swings the bat, even when the ball has gone: then it is plainly too late
@@ -835,8 +835,12 @@ function swing(loft) {
   ball.setSwing(s);
   send({ k: 'sw', s });
 }
-// a run called just before the ball is hit still counts
-let early = 0;
+// seconds after the hit from which a click calls a run. "RUN!" shows from the same moment, never before
+const RUNAT = 0.2;
+// a run called just before the ball is hit, or in the first instant after it, still counts:
+// owed is that ball, until the batter can set off
+let early = 0,
+  owed = null;
 function doRun() {
   if (held()) return;
   if (ph === 'chase') {
@@ -850,6 +854,7 @@ function doRun() {
   if (ph === 'live' && ball && iBat()) {
     if (ball.phase === 'bowl') early = performance.now();
     else if (ball.go()) send({ k: 'go', n: ball.n });
+    else if (!ball.leg && ball.after < 0.12) owed = ball;
   }
 }
 let noRun = 0;
@@ -1547,7 +1552,7 @@ function hint() {
     ball.phase === 'hit' &&
     !ball.thrown &&
     !(ball.held > 0) &&
-    ball.after > 0.15 &&
+    ball.after > RUNAT &&
     !(ball.b.p.y > 4 && ball.b.v.y > 0) // still climbing towards the roofs: watch it first
   ) {
     go = true;
@@ -1787,7 +1792,7 @@ function events() {
       }
       hitAt = performance.now();
       if (iBat()) buzz(h.q > 0.8 && !h.edge ? 30 : 18);
-      if (early && hitAt - early < 300 && !T2 && !h.edge && !h.block) doRun();
+      if (early && hitAt - early < 300 && !T2 && !h.edge && !h.block) owed = ball;
       early = 0;
     } else if (e.k === 'ground') {
       const wet = e.t === 'wet' || e.t === 'slick' || e.t === 'puddle';
@@ -1909,6 +1914,11 @@ function live(dt) {
     }
   }
   events();
+  if (owed && (owed !== ball || ball.leg || ball.after >= 0.12)) {
+    const o = owed;
+    owed = null;
+    if (o === ball && !ball.leg) doRun();
+  }
   if (late && ph === 'live' && (ball.res || gc - late.at > 2.2)) finish(late);
 }
 // the bat follows the mouse; this same position is what the ball is checked against

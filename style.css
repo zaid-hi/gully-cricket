@@ -2512,6 +2512,25 @@ body:not(.touch) #ends::before {
     right: auto;
   }
 }
+/* a narrow window has no room beside them: smaller buttons, the word above. feel.js keeps the ball higher here */
+@media (max-width: 720px) and (min-height: 481px), (max-width: 560px) {
+  body:not(.touch) #ends::before {
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    font-size: 1.5rem;
+  }
+  body:not(.touch) #ends button {
+    width: min(208px, calc(50vw - 22px));
+    font-size: 1.1rem;
+  }
+}
+/* a tiny window: the word would lie on the ball, and the buttons say enough */
+@media (max-width: 560px) and (max-height: 480px) {
+  body:not(.touch) #ends::before {
+    display: none;
+  }
+}
 /* how many runs: under the score, off the road, so the runner stays in view */
 #big.tally,
 #sub.tally {

@@ -1245,7 +1245,7 @@ const FEEL = (() => {
       low = !iBat()
         ? short || (touch && cam.aspect > 1)
           ? 0.8 // a phone on its side, or a short window, has them in the corners
-          : clamp(1 - (touch ? 336 : 330) / innerHeight, 0.3, 0.8) // the ball stays above the two throw buttons
+          : clamp(1 - (touch ? 336 : innerWidth <= 720 ? 346 : 330) / innerHeight, 0.3, 0.8) // the ball stays above the two throw buttons
         : cam.aspect < 1 && touch
           ? 0.5 // clear of the RUN button
           : touch
