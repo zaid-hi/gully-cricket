@@ -421,6 +421,7 @@ let G1 = null,
   series = new Series(),
   rivals = new Rivals(),
   awards = new Awards(),
+  goals = new Goals(),
   talk,
   cup,
   kind = 0,
@@ -496,6 +497,9 @@ function toMenu(stay) {
   foeHold = sent = false;
   back = 0;
   page('menu');
+  goals.drop();
+  goals.draw();
+  $('#goal').className = '';
   holdUI();
   document.body.classList.remove('aim', 'bowl', 'bat', 'running');
   $('#err').textContent = '';
@@ -543,6 +547,7 @@ function startToss(o, seed = newSeed(), place = PlacePick.next()) {
   if (T2) T2.newToss();
   $('#rule').textContent = 'House rule: ' + PLACE.rule;
   awards.reset();
+  goals.drop();
   talk.clear();
   trialUsed = [0, 0];
   foeRdy = myRdy = -1;
@@ -716,6 +721,7 @@ function newBall(wait = 0) {
   life.scoldOff();
   life.chaseOff();
   life.cancel();
+  goalUp();
   kinds();
   goQ = [];
   inbox = {};
@@ -814,10 +820,12 @@ function swing(loft) {
     off = clamp((Math.abs(aim.x - f.x) - 0.35) / 0.6, 0, 1),
     // how far the bat reaches across to the ball by itself: a lot when it is close, less when it is well off.
     // On Easy nearly all the way from anywhere, for those who never move the mouse or finger
-    k = easy() ? lerp(0.92, 0.89, off) : touch ? (n < 0.9 ? 0.75 : 0.35) : lerp(0.75, 0.3, off),
+    // On Medium and against friends about two thirds of the way from far off, on Hard a third
+    mild = gentle(),
+    k = easy() ? lerp(0.92, 0.89, off) : touch ? (n < 0.9 ? (mild ? 0.82 : 0.75) : mild ? 0.6 : 0.35) : mild ? lerp(0.85, 0.65, off) : lerp(0.75, 0.3, off),
     // up and down it finds most of the way with a mouse. A ball far up the street looks high on the screen, so whoever
     // follows it with the mouse has the bat much too high, through no fault of their own
-    ky = easy() ? 0.92 : touch ? k : 0.8,
+    ky = easy() ? 0.92 : touch ? k : mild ? 0.86 : 0.8,
     best = ball.see.t - TC, // the perfect moment for the swing to start
     late = ball.t - HEAD - best, // seconds after it, less than 0 for early
     s = {
@@ -827,7 +835,7 @@ function swing(loft) {
       y: lerp(aim.y, f.y, ky),
       // a click a little early or late is moved towards the perfect moment: most of the way on Easy, part of the way
       // on Medium and against friends, not at all on Hard. Wild ones still miss
-      t: late > -GREEN() - 0.06 && late < 0.09 ? best + late * (easy() ? 0.4 : gentle() ? 0.5 : 1) : ball.t - HEAD,
+      t: late > -GREEN() - 0.06 && late < 0.09 ? best + late * (easy() ? 0.4 : mild ? 0.42 : 1) : ball.t - HEAD,
       h: HEAD,
       loft: !!loft,
     };
@@ -878,6 +886,7 @@ function finish(res) {
   }
   talk.react(res);
   awards.ball(batSide(), res);
+  if (!T2) goals.ball(iBat(), res);
   const big = res.how === 'over the wall' || res.how === 'boundary',
     mine = bats();
   deadT = res.how === 'over the side' ? 3.6 : res.out ? 2.3 : big ? 2.4 : res.wide ? 1 : res.runs ? 1 : 0.8;
@@ -1002,6 +1011,7 @@ function chaseOver(c) {
   CH.end = CH.t;
   life.chaseEnd(c);
   awards.chase(batSide(), c);
+  if (!T2 && iBat() && !c) goals.wait.push('aunty');
   if (c) {
     const S = cur(),
       n = Math.min(2, S.r);
@@ -1023,6 +1033,7 @@ function trialAns(y) {
   const S = cur();
   trialUsed[batSide()] = 1;
   awards.undo();
+  goals.undo();
   S.w--;
   S.b--;
   S.r -= lastRes.runs - (CH?.took || 0); // the ball never happened, so aunty gives the runs back
@@ -1035,6 +1046,18 @@ function trialAns(y) {
   ph = 'dead';
   pt = 0;
   deadT = 1.7;
+}
+// the last ball stands, so whatever goal it finished is done: a small note at the side while nothing else is going on
+function goalUp() {
+  const L = T2 ? [] : goals.settle(null),
+    e = $('#goal');
+  e.className = '';
+  if (!L.length) return;
+  e.replaceChildren(...[L.length > 1 ? 'Goals done' : 'Goal done', ...L].map((t, i) => Object.assign(document.createElement(i ? 'span' : 'b'), { textContent: t })));
+  void e.offsetWidth;
+  e.className = 'on';
+  life.keepOff([$('#big'), $('#sub'), e], 3);
+  snd.claps(0.6);
 }
 function after() {
   const S = cur(),
@@ -1091,6 +1114,7 @@ function gameOver() {
     $('#os').textContent = (series.n > 1 ? `Series: ${series.long(names)}\n` : '') + (L && 'All matches: ' + L);
     $('#or').textContent = rivals.bests(n);
     $('#aw').textContent = awards.line(names);
+    goalCard(mine);
   }
   $('#again').textContent = series.next;
   $('#again').disabled = false;
@@ -1101,6 +1125,20 @@ function gameOver() {
   $('#need').hidden = true;
   if (T2) T2.over(w);
   startWin(w, mine, series.n > 1 && series.done);
+}
+// goals on the result card: what this match finished, and what to try next
+function goalCard(mine) {
+  const e = $('#gl');
+  e.textContent = '';
+  $('#goal').className = '';
+  $('#over').classList.remove('goal');
+  if (T2) return;
+  const I = G1.inns[me === G1.first ? 0 : 1];
+  if (mine) goals.won({ mine: I, vs: solo ? 'cpu' : 'friend', lv: level, place: PLACE.id });
+  const L = goals.settle(I),
+    n = goals.next;
+  $('#over').classList.toggle('goal', L.length > 0);
+  e.textContent = (L.length ? (L.length > 1 ? 'Goals done: ' : 'Goal done: ') + L.join(', ') + '\n' : '') + (n ? 'Next goal: ' + goals.text(n) : 'All goals done!');
 }
 // winner in the middle with the bat up, friends run in, fireworks behind; the result card comes after it
 let WIN = null,
@@ -1859,14 +1897,14 @@ function buzz(p) {
 }
 let hitAt = 0,
   stT = 0;
-const EASE = 0.55; // how slow
+const EASE = [0.55, 0.72]; // how slow, on Easy and Medium
 function live(dt) {
   relT += dt;
   if (cpuBats() && botPlan && ball.t >= botPlan.t && !ball.swing) ball.setSwing({ x0: shown.x, y0: shown.y, ...botPlan });
-  // batting on Easy against the computer: time eases down as the ball arrives, so a click a moment late still meets it.
+  // batting on Easy, and a little on Medium, against the computer: time eases down as the ball arrives, so a click a moment late still meets it.
   // Full speed again as soon as the bat swings
-  if (solo && easy() && iBat() && ball.phase === 'bowl' && ball.see) {
-    const to = ball.swing ? 1 : lerp(EASE, 1, clamp((ball.see.t - TC + HEAD - ball.t - 0.16) / 0.24, 0, 1));
+  if (solo && level < 2 && iBat() && ball.phase === 'bowl' && ball.see) {
+    const to = ball.swing ? 1 : lerp(EASE[level], 1, clamp((ball.see.t - TC + HEAD - ball.t - 0.16) / 0.24, 0, 1));
     rate += (to - rate) * damp(30, dt);
   }
   acc += dt * scale * (ball.phase === 'bowl' ? rate : 1);
@@ -2514,6 +2552,7 @@ show('#copyl', WEB);
 $('#lback').onclick = $('#quit').onclick = $('#om').onclick = () => toMenu();
 $('#res').onclick = () => pause(false);
 $('#cog').onclick = () => pause(true);
+goals.draw();
 $('#again').onclick = again;
 $('#fld').onclick = (e) => {
   cycle();
@@ -2592,6 +2631,7 @@ Promise.race([document.fonts.load('800 40px "Baloo Thambi 2"', 'Aதே'), new P
         series,
         rivals,
         awards,
+        goals,
         gameOver,
         get talk() {
           return talk;

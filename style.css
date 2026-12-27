@@ -2704,3 +2704,140 @@ body:not(.touch) #ends::before {
     max-width: calc(100vw - 226px);
   }
 }
+
+/* v34: goals. A folded list on the menu, a note at the side between balls, a line on the result card */
+.cols .how {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 2px 28px;
+}
+.how details[open] {
+  flex: 1 0 100%;
+}
+#gnext {
+  margin-left: 0.4em;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #0f676d;
+}
+#glist {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 5px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+#glist li {
+  padding-left: 1.7em;
+  position: relative;
+}
+#glist li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.02em;
+  width: 1.05em;
+  height: 1.05em;
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+}
+#glist .ok::before {
+  background: var(--sea);
+}
+#glist .ok::after {
+  content: '';
+  position: absolute;
+  left: 0.4em;
+  top: 0.19em;
+  width: 0.2em;
+  height: 0.45em;
+  border: solid #fff;
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 42deg;
+}
+#goal {
+  position: fixed;
+  right: 18px;
+  top: 112px;
+  max-width: 250px;
+  padding: 7px 14px 5px;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--sun);
+  line-height: 1.2;
+  text-align: right;
+  visibility: hidden;
+}
+#goal b,
+#goal span {
+  display: block;
+}
+#goal span {
+  font-weight: 700;
+}
+#goal.on {
+  animation: goal 3.4s both;
+}
+@keyframes goal {
+  0% {
+    visibility: visible;
+    opacity: 0;
+    translate: 24px 0;
+  }
+  8%,
+  88% {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 0;
+  }
+}
+.touch #goal {
+  right: calc(10px + env(safe-area-inset-right));
+  top: calc(100px + env(safe-area-inset-top));
+  max-width: 46vw;
+  padding: 5px 10px 3px;
+  font-size: 0.9rem;
+}
+#gl {
+  white-space: pre-line;
+  text-wrap: balance;
+  font-weight: 700;
+  line-height: 1.25;
+}
+#gl:empty {
+  display: none;
+}
+@media (max-height: 480px) {
+  #gl {
+    font-size: 0.95rem;
+    line-height: 1.15;
+  }
+  /* little height: a new goal is worth more than the top scores and the award */
+  #over.goal > #or,
+  #over.goal > #aw {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #goal.on {
+    animation-name: goalstill;
+  }
+}
+@keyframes goalstill {
+  0%,
+  99% {
+    visibility: visible;
+  }
+  100% {
+    visibility: hidden;
+  }
+}
