@@ -2403,10 +2403,10 @@ body:not(.touch) #hint.go {
 /* catch ring: the same picture as the batting ring. A yellow ring closes on a pale one and goes green */
 #grab i,
 #grab b {
-  left: -46px;
-  top: -46px;
-  width: 92px;
-  height: 92px;
+  left: -36px;
+  top: -36px;
+  width: 72px;
+  height: 72px;
 }
 #grab b {
   border: 4px solid #fffaeb;
@@ -2421,12 +2421,15 @@ body:not(.touch) #hint.go {
 #grab.hot b {
   border-color: #35b36a;
 }
+#grab.hot b {
+  background: #35b36a88;
+}
 #grab.bad i,
 #grab.bad b {
   border-color: var(--brick);
 }
 #grab span {
-  top: 60px;
+  top: 52px;
   left: -170px;
   width: 340px;
   font-size: 1.6rem;

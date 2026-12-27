@@ -15,6 +15,9 @@ function duelGo(b, bats, circle) {
   b.ask = true;
   if (bats) DU.decoy = decoyOf(b.d, DU.again || circle);
 }
+// how kind catching is. Both screens must get the same answer, as it also sets how slowly the ball falls
+const catchKind = () => ((solo || (T2 && !T2.human(T2.R.st))) && lv() === 0 ? 2 : gentle() ? 1 : 0),
+  winOf = (q) => catchWin(q ? q.ch : 0, catchKind());
 const bowling = () => !!G1 && catches() && ph === 'live' && !!ball && ball.phase === 'hit' && !ball.res;
 // before every physics step after the bat
 function duelStep() {
@@ -26,7 +29,13 @@ function duelStep() {
   // the bowler never pressed
   if (catches() && DU.v === undefined && (DU.soon || b.cup)) {
     const over = DU.soon ? (b.n - DU.soon.n) * DT : 1;
-    if (over > catchWin(DU.soon ? DU.soon.ch : 0) + 0.06) grab(2);
+    if (over > winOf(DU.soon)[1] + 0.06) {
+      grab(2);
+      if (solo && b.cup && !b.cup.own) {
+        DU.say = 'Too late';
+        DU.err = 0.15;
+      }
+    }
   }
   const c = b.cup;
   if (c && b.verdict === undefined && c.t >= 0.12) {
@@ -71,7 +80,7 @@ function duelStep() {
 function duelScale() {
   const q = DU.soon;
   if (!ball || !q || ball.cup || ball.res || ball.phase !== 'hit' || ball.n >= q.n) return 1;
-  return clamp(((q.n - q.from) * DT) / 0.85, 0.25, 1);
+  return clamp(((q.n - q.from) * DT) / (cpuCatch() ? 0.85 : [0.85, 1.1, 1.3][catchKind()]), 0.25, 1);
 }
 // v: 1 held, 0 dropped, 2 never pressed
 function grab(v) {
@@ -85,7 +94,14 @@ function duelPress(end) {
   if (q && DU.v === undefined) {
     if ((ball.n - q.from) * DT < 0.05 || stop > 0) return true;
     const e = ((ball.n - q.n) * DT) / duelScale(),
-      ok = Math.abs(e) <= catchWin(q.ch);
+      [lo, hi] = winOf(q),
+      ok = e >= -lo && e <= hi;
+    // pressed before green: on Easy it never costs the catch, on Medium and with friends the first time is free
+    if (e < -lo && (catchKind() === 2 || (catchKind() && (!DU.wait || gc - DU.wait < 0.3)))) {
+      DU.wait = DU.wait || gc;
+      snd.click();
+      return true;
+    }
     grab(ok ? 1 : 0);
     DU.say = ok ? 'Caught it!' : e < 0 ? 'Too early' : 'Too late';
     DU.err = e;
@@ -310,13 +326,14 @@ function duelDraw() {
   let t = '';
   if (on) {
     const left = ((q.n - ball.n) * DT) / duelScale(),
-      f = ball.f[q.i],
-      p = onScreen(f.x, 1.45, f.z),
-      hot = DU.v === undefined && Math.abs(left) <= catchWin(q.ch);
-    t = DU.v === undefined ? (hot ? 'NOW!' : 'Catch! ' + (touch ? 'Tap' : 'Click') + ' as it closes') : DU.say;
+      // on the ball, as that is what everyone watches. It ends up in the fielder's hands by itself
+      p = onScreen(ballM.position.x, ballM.position.y, ballM.position.z),
+      [lo, hi] = winOf(q),
+      hot = DU.v === undefined && left <= lo && left >= -hi;
+    t = DU.v === undefined ? (hot ? (touch ? 'TAP!' : 'CLICK!') : DU.wait ? 'Wait...' : 'Catch!') : DU.say;
     const g = $('#grab');
     g.style.transform = `translate(${clamp(p.x, 130, innerWidth - 130).toFixed(1)}px,${clamp(p.y, 110, innerHeight - 150).toFixed(1)}px)`;
-    g.firstElementChild.style.transform = `scale(${(DU.v === undefined ? 1 + clamp(left, -0.12, 1.1) * 2.6 : 1 - clamp(DU.err, -0.5, 0.15) * 2.6).toFixed(3)})`;
+    g.firstElementChild.style.transform = `scale(${(DU.v === undefined ? 1 + clamp(left, -0.12, 1.1) * 1.4 : 1 - clamp(DU.err, -0.5, 0.15) * 1.4).toFixed(3)})`;
     g.className = DU.v === 1 || hot ? 'hot' : DU.v === 0 ? 'bad' : '';
   }
   if (t !== grabWas) {

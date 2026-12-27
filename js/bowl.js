@@ -257,8 +257,10 @@ function foreCatch(b) {
   }
   return c.cup ? { n: c.n, from: b.n, i: c.f.indexOf(c.cup.f), ch: c.cup.ch } : null;
 }
-// how far off the perfect moment still holds it, in seconds: easy ones are kinder
-const catchWin = (ch) => 0.045 + 0.065 * ch;
+// seconds before and after the perfect moment that still hold it: easy ones are kinder. kind: 2 Easy, 1 Medium and friends, 0 Hard.
+// Except on Hard there is time to see green and then press
+const catchWin = (ch, kind) =>
+  kind === 2 ? [0.42 + 0.12 * ch, 0.25] : kind ? [0.3 + 0.12 * ch, 0.16] : [0.045 + 0.065 * ch, 0.045 + 0.065 * ch];
 if (typeof module !== 'undefined')
   module.exports = { PICKS, BAND, SWEEP, NOSTOP, meterAt, bandOf, spotFor, bowlBall, sameBall, BALLS, LOAD, landing, makeBall, cleanBall, looksLike, helpTo, decoyOf, duelBall, duelSwing, compHands, compEnd, foreCatch, catchWin };
 
